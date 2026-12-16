@@ -1,6 +1,7 @@
 #define SDL_MAIN_HANDLED
 #include <SDL2/SDL.h>
 #include "platform/i_sound.h"
+#include "platform/pcm_voice.h"
 #include "wad/wadfile.h"
 #include "play/sfx.h"
 #include "play/midi.h"
@@ -21,14 +22,6 @@ struct SoundData {
     bool valid = false;
 };
 
-struct Channel {
-    const SoundData* sound = nullptr;
-    int  pos = 0;                    // 16.16 fixed index into sound->pcm
-    int  step = 0;                   // 16.16 source->device rate ratio
-    int  volume = 0;                 // 0..127
-    bool active = false;
-};
-
 SDL_AudioDeviceID g_dev = 0;
 int g_rate = 22050;
 
@@ -39,7 +32,7 @@ double   g_musicTime = 0.0;
 size_t   g_nextNote = 0;
 std::vector<size_t> g_activeNotes{};
 std::array<SoundData, NUMSFX> g_sounds{};
-std::array<Channel, NUM_CHANNELS> g_channels{};
+std::array<audio::PcmVoice, NUM_CHANNELS> g_channels{};
 
 void mixMusic(std::int16_t* out, int frames);
 
@@ -47,19 +40,7 @@ void mixCallback(void*, Uint8* stream, int len) {
     auto* out = reinterpret_cast<std::int16_t*>(stream);
     const int frames = len / static_cast<int>(sizeof(std::int16_t));
     std::memset(out, 0, static_cast<size_t>(len));
-    for (Channel& ch : g_channels) {
-        if (!ch.active || !ch.sound) continue;
-        const std::vector<std::int16_t>& pcm = ch.sound->pcm;
-        const int n = static_cast<int>(pcm.size());
-        for (int i = 0; i < frames; ++i) {
-            const int idx = ch.pos >> 16;
-            if (idx >= n) { ch.active = false; break; }
-            const std::int32_t s = pcm[static_cast<size_t>(idx)];
-            out[i] = static_cast<std::int16_t>(
-                std::clamp<std::int32_t>(out[i] + (s * ch.volume) / 127, -32768, 32767));
-            ch.pos += ch.step;
-        }
-    }
+    for (auto& channel : g_channels) channel.mix(out, frames);
     mixMusic(out, frames);
 }
 
@@ -80,7 +61,7 @@ std::vector<std::int16_t> decodeDmx(const byte* data, size_t n, int& rateOut) {
         const size_t avail = std::min<size_t>(count, n - 8);
         out.reserve(avail);
         for (size_t i = 0; i < avail; ++i)
-            out.push_back(static_cast<std::int16_t>((static_cast<int>(data[8 + i]) - 128) << 8));
+            out.push_back(static_cast<std::int16_t>((static_cast<int>(data[8 + i]) - 128) * 256));
     } else if (format == 1) {
         const size_t avail = std::min<size_t>(count, (n - 8) / 2);
         out.reserve(avail);
@@ -177,9 +158,9 @@ bool init() {
 }
 
 void loadWad(const WadFile& wad) {
-    for (auto& s : g_sounds) { s.pcm.clear(); s.valid = false; }
-    g_channels = {};
-    if (g_dev == 0) return;
+    if (!g_dev) return;
+    // Decode outside the device lock, then publish the entire bank together.
+    decltype(g_sounds) bank{};
     for (int id = 1; id < NUMSFX; ++id) {
         const char* name = sfxNames[id];
         if (!name) continue;
@@ -189,15 +170,23 @@ void loadWad(const WadFile& wad) {
         int rate = 11025;
         std::vector<std::int16_t> pcm = decodeDmx(raw.data(), raw.size(), rate);
         if (pcm.empty()) continue;
-        SoundData& s = g_sounds[static_cast<size_t>(id)];
+        SoundData& s = bank[static_cast<size_t>(id)];
         s.pcm = resample(pcm, rate, g_rate);
         s.valid = !s.pcm.empty();
     }
+    SDL_LockAudioDevice(g_dev);
+    g_channels = {};
+    g_sounds.swap(bank);
+    SDL_UnlockAudioDevice(g_dev);
 }
 
 void shutdown() {
     if (g_dev) SDL_CloseAudioDevice(g_dev);
     g_dev = 0;
+    g_music = {};
+    g_musicTime = 0.0;
+    g_nextNote = 0;
+    g_activeNotes.clear();
     for (auto& s : g_sounds) { s.pcm.clear(); s.valid = false; }
     g_channels = {};
 }
@@ -208,7 +197,11 @@ bool playMusic(const WadFile& wad, const std::string& lumpName) {
     auto raw = const_cast<WadFile&>(wad).readLumpByName(lumpName);
     MidiSong song;
     if (!parseMidi(raw.data(), raw.size(), song)) return false;
+    // Allocate before playback so note starts never allocate in the callback.
+    std::vector<size_t> active;
+    active.reserve(song.notes.size());
     SDL_LockAudioDevice(g_dev);
+    g_activeNotes.swap(active);
     g_music = std::move(song);
     g_musicTime = 0.0;
     g_nextNote = 0;
@@ -254,16 +247,12 @@ void play(int id, int volume) {
     if (g_dev == 0 || id <= 0 || id >= NUMSFX) return;
     const SoundData& snd = g_sounds[static_cast<size_t>(id)];
     if (!snd.valid || snd.pcm.empty()) return;
-    const int vol = std::clamp(volume, 0, 127);
     SDL_LockAudioDevice(g_dev);
-    Channel* slot = nullptr;
-    for (Channel& ch : g_channels) if (!ch.active) { slot = &ch; break; }
-    if (!slot) slot = &g_channels[0];        // steal the first channel
-    slot->sound = &snd;
-    slot->pos = 0;
-    slot->step = 1 << 16;                    // loadWad already resampled to g_rate
-    slot->volume = vol;
-    slot->active = true;
+    auto* slot = &g_channels.front();
+    for (auto& ch : g_channels) {
+        if (!ch.active()) { slot = &ch; break; }
+    }
+    slot->start(snd.pcm, volume);
     SDL_UnlockAudioDevice(g_dev);
 }
 

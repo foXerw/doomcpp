@@ -1943,8 +1943,12 @@ int main(int argc, char** argv) {
             i_video::present(fb.data());
         }
 
+        // Close the audio callback before video shutdown calls SDL_Quit.
+        if (audio) {
+            I_SetSoundHook(nullptr);
+            i_sound::shutdown();
+        }
         i_video::shutdown();
-        if (audio) i_sound::shutdown();
         return 0;
     } catch (const std::exception& e) {
         I_Printf(std::string("Fatal: ") + e.what());
