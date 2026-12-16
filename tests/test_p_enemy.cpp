@@ -265,6 +265,7 @@ TEST_CASE("A_BossDeath lowers tag-666 sectors when the last boss dies") {
     World w; w.map = &m;
     mobj_t* boss = P_SpawnMobj(w, 0, 0, 0, MT_BRUISER);
     // The only boss in the world: death releases the sector.
+    boss->health = 0;  // The death callback runs after health reaches zero.
     P_MobjAction(w, *boss, A_BossDeath);
     REQUIRE(!w.movers.empty());
     CHECK(w.movers[0].sector == 1);
@@ -290,8 +291,10 @@ TEST_CASE("A_BossDeath: E2M8/E3M8 end the level; other bosses must all be dead")
     World w; w.map = &m; w.mapName = "E2M8";
     mobj_t* boss = P_SpawnMobj(w, 0, 0, 0, MT_CYBORG);
     mobj_t* other = P_SpawnMobj(w, EF(200), 0, 0, MT_CYBORG);
+    boss->health = 0;  // The death callback runs after health reaches zero.
     P_MobjAction(w, *boss, A_BossDeath);
     CHECK(!w.levelExitRequested);          // another cyberdemon is alive
+    other->health = 0;
     P_MobjAction(w, *other, A_BossDeath);
     CHECK(w.levelExitRequested);
     CHECK(!w.secretExit);
@@ -302,6 +305,7 @@ TEST_CASE("A_BossDeath: E2M8/E3M8 end the level; other bosses must all be dead")
     m2.sectors.push_back(s2);
     World w2; w2.map = &m2; w2.mapName = "E1M8";
     mobj_t* baron = P_SpawnMobj(w2, 0, 0, 0, MT_BRUISER);
+    baron->health = 0;
     P_MobjAction(w2, *baron, A_BossDeath);
     CHECK(!w2.levelExitRequested);
     CHECK(!w2.movers.empty());

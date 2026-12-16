@@ -303,6 +303,10 @@ TEST_CASE("Standing in toxic goo hurts; a radiation suit delays it") {
     const int hp = w2.player.health;
     for (int i = 0; i < 70; ++i) tick(w2, false);
     CHECK(w2.player.health == hp);                    // suited up: nothing yet
+    for (int i = 70; i < 128; ++i) tick(w2, false);
+    CHECK(w2.player.health == hp);
+    tick(w2, false);  // First protected damage pulse at tick 128.
+    CHECK(w2.player.health == hp - 5);
 }
 
 TEST_CASE("Lava burns faster than goo, and dry floors never hurt") {

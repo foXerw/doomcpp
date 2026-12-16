@@ -35,7 +35,7 @@ static void P_CheckHazardFloor(World& w) {
         if (std::strncmp(s.floorpic, h.prefix, std::strlen(h.prefix)) != 0) continue;
         int interval = h.interval;
         if (p.powers[pw_ironfeet] > 4 * 32) interval *= 4;
-        if (static_cast<int>(w.tic % static_cast<std::uint32_t>(interval)) == 0) {
+        if (w.tic != 0 && w.tic % static_cast<std::uint32_t>(interval) == 0) {
             I_StartSound(SFX_OOF);
             P_DamageMobj(w, *p.mo, nullptr, h.damage);
         }

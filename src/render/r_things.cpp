@@ -184,9 +184,10 @@ void R_DrawVisSprite(uint32_t* fb, int w, int h, const vissprite_t& vis,
         if (x < 0 || x >= w) continue;
         const bool colOccluded = depthBuffer.size() == static_cast<size_t>(w) * h;
         float tc = (static_cast<float>(x) - vis.xTrueLeft) / ppe;
-        if (vis.flip) tc = (vis.patch->width - 1) - tc;              // mirror texel column
         int col = static_cast<int>(std::floor(tc));
         if (col < 0 || col >= vis.patch->width) continue;
+        // Mirror the sampled column so fractional coordinates keep the same coverage.
+        if (vis.flip) col = vis.patch->width - 1 - col;
         for (int y = yA; y <= yB; ++y) {
             float worldZ = eyeZ + (h / 2.0f - y) / (focal * vis.scale);  // inverse project screen row -> world z
             int row = static_cast<int>(std::floor(vis.gzt - worldZ));    // screen-down == image-down

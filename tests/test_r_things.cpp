@@ -267,3 +267,27 @@ TEST_CASE("a sprite standing on a floor is not clipped by that floor, but is by 
     CHECK(fb2[2*w+2] == 0u);                               // hidden behind the platform
     CHECK(fb2[3*w+2] == 0u);
 }
+
+TEST_CASE("Mirrored sprites preserve full texel widths at fractional positions") {
+    constexpr uint32_t red = 0xff0000ff, blue = 0x0000ffff;
+    Patch patch{2,1,0,0,{red,blue}};
+    vissprite_t v{};
+    v.patch = &patch;
+    v.depth = 2;
+    v.scale = 0.5f;
+    v.gzt = 4;
+    v.xTrueLeft = 1.25f;
+    v.x1 = 1;
+    v.x2 = 5;
+    v.light = 255;
+    for (bool mirror : {false,true}) {
+        v.flip = mirror;
+        std::vector<uint32_t> fb(64);
+        R_DrawVisSprite(fb.data(), 8, 8, v, 4, 4, {});
+        CHECK(fb[33] == 0u);
+        CHECK(fb[34] == (mirror ? blue : red));
+        CHECK(fb[35] == (mirror ? blue : red));
+        CHECK(fb[36] == (mirror ? red : blue));
+        CHECK(fb[37] == (mirror ? red : blue));
+    }
+}
