@@ -4,6 +4,7 @@
 #include <cctype>
 #include <cstdio>
 #include <cstring>
+#include <utility>
 
 namespace {
 std::int16_t rd_i16(const byte* p) {
@@ -178,6 +179,11 @@ std::string resolveFlatFrame(const std::string& name, uint32_t tick) {
         }
     }
     return name;
+}
+
+TextureLookup::TextureLookup(std::vector<Texture> walls) : walls_(std::move(walls)) {
+    for (int i = 0; i < static_cast<int>(walls_.size()); ++i)
+        wallIndex_[upper(walls_[i].name)] = i;
 }
 
 TextureLookup::TextureLookup(const WadFile& wad) {

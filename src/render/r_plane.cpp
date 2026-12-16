@@ -131,17 +131,17 @@ void R_DrawSpan(PlaneCtx& c, int y, int x1, int x2, const Flat* flat,
     if (!std::isfinite(dist) || dist <= 0.0f) return;
     float shade = R_DistanceShade(dist) * (light / 255.0f);
     if (shade > 1.0f) shade = 1.0f;
-    const float r1 = c.distscale[std::clamp(x1, 0, c.w - 1)] * dist;
-    float wx = c.px + dist * c.sin + r1 * c.cos;
-    float wy = c.py + dist * c.cos - r1 * c.sin;
-    const float stepR = dist / c.focal;
-    const float stepX = stepR * c.cos;
-    const float stepY = -stepR * c.sin;
+    // A column must sample the same texel regardless of where a visible span starts.
+    const double forwardX = c.px + double(dist) * c.sin;
+    const double forwardY = c.py + double(dist) * c.cos;
     // Half a map unit of slack: a sprite standing ON this plane has (almost) exactly this
     // distance at its own foot row, and must not be clipped by the floor beneath it.
     const float depthVal = dist + 0.5f;
     for (int x = x1; x <= x2; ++x) {
         if (x >= 0 && x < c.w) {
+            const double right = double(c.distscale[x]) * dist;
+            const double wx = forwardX + right * c.cos;
+            const double wy = forwardY - right * c.sin;
             int tx = static_cast<int>(std::floor(wx)) & 63;
             int ty = static_cast<int>(std::floor(wy)) & 63;
             uint32_t t = flat->rgba[(size_t)ty * flat->width + tx];
@@ -153,7 +153,6 @@ void R_DrawSpan(PlaneCtx& c, int y, int x1, int x2, const Flat* flat,
                 (static_cast<uint32_t>(bb) << 8) | 0xFFu;
             raster::writeOpaque(c.fb, c.depth, (size_t)y * c.w + x, depthVal, color);
         }
-        wx += stepX; wy += stepY;
     }
 }
 void R_DrawPlanes(PlaneCtx& c, std::vector<Visplane>& vps) {

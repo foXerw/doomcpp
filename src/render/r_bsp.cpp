@@ -334,7 +334,7 @@ void R_RenderView(uint32_t* fb, int w, int h, const MapData& map,
                   const SpriteCache* sprites,
                   const std::vector<std::vector<const mobj_t*>>* thingsBySubsec,
                   uint32_t clearColor) {
-    if (map.nodes.empty() || map.subsectors.empty()) return;
+    if (map.subsectors.empty()) return;
     Cam c;
     c.px = px; c.py = py; c.eyeZ = eyeZ;
     c.sin = std::sin(ang); c.cos = std::cos(ang);
@@ -356,7 +356,8 @@ void R_RenderView(uint32_t* fb, int w, int h, const MapData& map,
     c.vissprites.clear();
     c.sprites = sprites; c.thingsBySubsec = thingsBySubsec;
     for (int i = 0; i < w * h; ++i) fb[i] = clearColor;             // opaque black by default
-    renderNode(c, map, static_cast<uint32_t>(map.nodes.size() - 1));
+    if (map.nodes.empty()) renderSubsector(c, map, 0);
+    else renderNode(c, map, static_cast<uint32_t>(map.nodes.size() - 1));
     R_DrawPlanes(c.plane, c.vps);
     // Coverage guarantee: a column can still hold a row that neither a wall nor a plane band
     // painted, when two adjacent segs at slightly different depths project the same world

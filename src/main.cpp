@@ -188,8 +188,8 @@ int main(int argc, char** argv) {
                                            : 0) + VIEWHEIGHT;
                 constexpr int VIEW_H = FH - 32;   // vanilla 320x168 view + 32-row status bar
                 R_RenderView(fb.data(), FW, VIEW_H, map, tex,
-                             static_cast<float>(px >> FRACBITS), static_cast<float>(py >> FRACBITS),
-                             bamToRendererRad(ang), static_cast<float>(eyeZ0 >> FRACBITS), 0,
+                             fixedToWorld(px), fixedToWorld(py),
+                             bamToRendererRad(ang), fixedToWorld(eyeZ0), 0,
                              &sprites, &w.thingsBySubsec);
                 drawPlayerSprites(w, sprites, fb.data(), FW, VIEW_H);
                 StatusBar stbar(wad);
@@ -227,8 +227,8 @@ int main(int argc, char** argv) {
                                            : 0) + VIEWHEIGHT;
                 constexpr int VIEW_H = FH - 32;
                 R_RenderView(fb.data(), FW, VIEW_H, map, tex,
-                             static_cast<float>(px >> FRACBITS), static_cast<float>(py >> FRACBITS),
-                             bamToRendererRad(ang), static_cast<float>(eyeZ0 >> FRACBITS), 0,
+                             fixedToWorld(px), fixedToWorld(py),
+                             bamToRendererRad(ang), fixedToWorld(eyeZ0), 0,
                              &sprites, &w.thingsBySubsec);
                 StatusBar stbar(wad);
                 stbar.draw(fb.data(), FW, FH, w.player);
@@ -301,8 +301,8 @@ int main(int argc, char** argv) {
                     P_BuildThingsBySubsec(w);
                     std::vector<std::uint32_t> fb(320u * 200u, 0);
                     R_RenderView(fb.data(), 320, 200 - 32, map, tex,
-                                 static_cast<float>(px >> FRACBITS), static_cast<float>(py >> FRACBITS),
-                                 bamToRendererRad(ang), static_cast<float>(eyeZ >> FRACBITS), 0,
+                                 fixedToWorld(px), fixedToWorld(py),
+                                 bamToRendererRad(ang), fixedToWorld(eyeZ), 0,
                                  &sprites, &w.thingsBySubsec);
                     StatusBar stbar(wad);
                     stbar.draw(fb.data(), 320, 200, w.player);
@@ -368,8 +368,8 @@ int main(int argc, char** argv) {
                     R_SetForceOpaqueForDiagnostics(forceOpaque);
                     R_SetSeamFillForDiagnostics(false);   // count real holes, not repaired seams
                     R_RenderView(fb.data(), FW, FH, map, tex,
-                                 static_cast<float>(px >> FRACBITS), static_cast<float>(py >> FRACBITS),
-                                 bamToRendererRad(ang), static_cast<float>(eyeZ0 >> FRACBITS), 0,
+                                 fixedToWorld(px), fixedToWorld(py),
+                                 bamToRendererRad(ang), fixedToWorld(eyeZ0), 0,
                                  nullptr, nullptr, SENTINEL);
                     R_SetForceOpaqueForDiagnostics(false);
                     int total = 0, minCol = FW, maxCol = -1, minRow = FH, maxRow = -1;
@@ -427,8 +427,8 @@ int main(int argc, char** argv) {
                     R_SetForceOpaqueForDiagnostics(forceOpaque);
                     R_SetSeamFillForDiagnostics(false);   // count real holes, not repaired seams
                     R_RenderView(fb.data(), FW, FH, map, tex,
-                                 static_cast<float>(px >> FRACBITS), static_cast<float>(py >> FRACBITS),
-                                 bamToRendererRad(ang), static_cast<float>(eyeZ0 >> FRACBITS), 0,
+                                 fixedToWorld(px), fixedToWorld(py),
+                                 bamToRendererRad(ang), fixedToWorld(eyeZ0), 0,
                                  nullptr, nullptr, SENTINEL);
                     R_SetForceOpaqueForDiagnostics(false);
                     std::vector<int> rowGaps(FH, 0);
@@ -487,8 +487,8 @@ int main(int argc, char** argv) {
                 R_SetSeamFillForDiagnostics(false);
                 R_SetForceOpaqueForDiagnostics(true);
                 R_RenderView(fb.data(), FW, FH, map, tex,
-                             static_cast<float>(px >> FRACBITS), static_cast<float>(py >> FRACBITS),
-                             bamToRendererRad(ang), static_cast<float>(eyeZ >> FRACBITS), 0,
+                             fixedToWorld(px), fixedToWorld(py),
+                             bamToRendererRad(ang), fixedToWorld(eyeZ), 0,
                              nullptr, nullptr, SENTINEL);
                 R_SetForceOpaqueForDiagnostics(false);
                 R_SetColumnProbe(-1);
@@ -1221,7 +1221,7 @@ int main(int argc, char** argv) {
                             R_SetForceOpaqueForDiagnostics(true);
                             R_RenderView(fb.data(), FW, FH, map, tex,
                                          static_cast<float>(po.x), static_cast<float>(po.y),
-                                         bamToRendererRad(ang), static_cast<float>(eyeZ >> FRACBITS),
+                                         bamToRendererRad(ang), fixedToWorld(eyeZ),
                                          0, nullptr, nullptr, SENTINEL);
                             R_SetForceOpaqueForDiagnostics(false);
                             int gaps = 0;
@@ -1452,10 +1452,10 @@ int main(int argc, char** argv) {
                 P_BuildThingsBySubsec(w);
                 std::vector<std::uint32_t> fb(static_cast<size_t>(320) * 200, 0);
                 R_RenderView(fb.data(), 320, 200, map, tex,
-                             static_cast<float>(w.player.mo->x >> FRACBITS),
-                             static_cast<float>(w.player.mo->y >> FRACBITS),
+                             fixedToWorld(w.player.mo->x),
+                             fixedToWorld(w.player.mo->y),
                              bamToRendererRad(w.player.mo->angle),
-                             static_cast<float>(w.player.viewz >> FRACBITS),
+                             fixedToWorld(w.player.viewz),
                              w.tic, &sprites, &w.thingsBySubsec);
                 int nonblack = 0;
                 for (std::uint32_t p : fb) if (p != 0x000000FFu) ++nonblack;
@@ -1608,10 +1608,10 @@ int main(int argc, char** argv) {
                 constexpr int FW = 320, FH = 200;
                 std::vector<std::uint32_t> fb(static_cast<size_t>(FW) * FH, 0);
                 R_RenderView(fb.data(), FW, FH, map, tex,
-                             static_cast<float>(px >> FRACBITS),
-                             static_cast<float>(py >> FRACBITS),
+                             fixedToWorld(px),
+                             fixedToWorld(py),
                              bamToRendererRad(ang),
-                             static_cast<float>(w.player.viewz >> FRACBITS),
+                             fixedToWorld(w.player.viewz),
                              w.tic, &sprites, &w.thingsBySubsec);
                 writeBMP(argv[i + 2], fb.data(), FW, FH);
                 std::cout << "wrote " << argv[i + 2] << "\n";
@@ -1853,10 +1853,10 @@ int main(int argc, char** argv) {
                 P_BuildThingsBySubsec(w);
                 constexpr int VIEW_H = FB_H - 32;   // vanilla 320x168 view + status bar
                 R_RenderView(fb.data(), FB_W, VIEW_H, map, tex,
-                             static_cast<float>(w.player.mo->x >> FRACBITS),
-                             static_cast<float>(w.player.mo->y >> FRACBITS),
+                             fixedToWorld(w.player.mo->x),
+                             fixedToWorld(w.player.mo->y),
                              bamToRendererRad(w.player.mo->angle),
-                             static_cast<float>(w.player.viewz >> FRACBITS),
+                             fixedToWorld(w.player.viewz),
                              w.tic, &sprites, &w.thingsBySubsec);
                 drawPlayerSprites(w, sprites, fb.data(), FB_W, VIEW_H);
                 stbar.draw(fb.data(), FB_W, FB_H, w.player);

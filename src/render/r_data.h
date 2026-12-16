@@ -43,6 +43,7 @@ std::string resolveFlatFrame(const std::string& name, uint32_t tick);
 class TextureLookup {
 public:
     explicit TextureLookup(const WadFile& wad);
+    explicit TextureLookup(std::vector<Texture> walls);
     // Case-insensitive; nullptr if no such wall texture.
     const Texture* wall(const std::string& name) const;
     // Case-insensitive; nullptr if no such flat.

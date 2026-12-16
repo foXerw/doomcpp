@@ -291,3 +291,25 @@ TEST_CASE("Mirrored sprites preserve full texel widths at fractional positions")
         CHECK(fb[37] == (mirror ? red : blue));
     }
 }
+
+TEST_CASE("Moving sprites cross an occluder at fractional depth") {
+    SpriteCache cache;
+    Patch patch{2,2,1,1,std::vector<uint32_t>(4,0xff0000ff)};
+    cache.install("TESTA0", &patch);
+    mobj_t obj{};
+    std::memcpy(obj.sprname,"TEST",5);
+    obj.frame='A'; obj.light=255;
+    obj.x=-FRACUNIT/4; obj.z=FRACUNIT/2;
+    std::vector<float> depths(64,4.5f);
+    for (int step : {1,2,3,2,1}) {
+        obj.y=4*FRACUNIT + step*FRACUNIT/4;
+        vissprite_t v{};
+        REQUIRE(R_ProjectSprite(v,obj,cache,-0.25f,0,0,1,0.5f,4,8,8));
+        CHECK(v.depth == doctest::Approx(4 + step*0.25f));
+        CHECK(v.gzt == doctest::Approx(1.5f));
+        CHECK(v.xTrueLeft == doctest::Approx(4 - 4*v.scale));
+        std::vector<uint32_t> pixels(64);
+        R_DrawVisSprite(pixels.data(),8,8,v,0.5f,4,depths);
+        CHECK(pixels[36] == (step == 1 ? 0xff0000ffu : 0u));
+    }
+}

@@ -244,3 +244,25 @@ TEST_CASE("Near surfaces survive later floor and sky passes") {
     CHECK(pixels[i] == red);
     CHECK(pixels[i+1] == 0x0000ffff);
 }
+
+TEST_CASE("Floor texels remain fixed when occlusion splits a rotating span") {
+    PlaneCtx c{};
+    c.w = 320; c.h = 168; c.focal = 160;
+    c.px = 12000.25f; c.py = -9000.75f;
+    R_SetupPlaneTables(c);
+    Flat flat{};
+    for (unsigned i = 0; i < 4096; ++i)
+        flat.rgba.push_back(((i % 64) << 26) | ((i / 64) << 18) | 255u);
+    std::vector<uint32_t> whole(c.w*c.h), split(whole);
+    for (int angle = 0; angle < 360; angle += 5) {
+        CAPTURE(angle);
+        c.sin = std::sin(angle * 0.01745329252f);
+        c.cos = std::cos(angle * 0.01745329252f);
+        c.fb = whole.data();
+        R_DrawSpan(c, 127, 0, 319, &flat, 41, 255, false);
+        c.fb = split.data();
+        for (int x = 0; x < 320; x += 16)
+            R_DrawSpan(c, 127, x, x+15, &flat, 41, 255, false);
+        REQUIRE(whole == split);
+    }
+}

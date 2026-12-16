@@ -12,6 +12,11 @@ using fixed_t = std::int32_t;
 inline constexpr fixed_t FRACUNIT  = 1 << 16;
 inline constexpr int     FRACBITS  = 16;
 
+// Preserve sub-unit motion at the fixed-point to rendering boundary.
+inline constexpr float fixedToWorld(fixed_t value) {
+    return static_cast<float>(value) / FRACUNIT;
+}
+
 // Binary angle measurement (r_main.c). angle_t = uint32; 0 = +X (East),
 // increasing counterclockwise toward +Y (North); full circle = 2^32.
 using angle_t = std::uint32_t;

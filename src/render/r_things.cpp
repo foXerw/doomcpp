@@ -116,8 +116,8 @@ int spriteRotationIndex(float relAngRad) {
 bool R_ProjectSprite(vissprite_t& out, const mobj_t& t, const SpriteCache& sprites,
                      float px, float py, float sin, float cos, float /*eyeZ*/,
                      float focal, int w, int h) {
-    float gx = static_cast<float>(t.x >> FRACBITS);
-    float gy = static_cast<float>(t.y >> FRACBITS);
+    float gx = fixedToWorld(t.x);
+    float gy = fixedToWorld(t.y);
     float dx = gx - px, dy = gy - py;
     float depth = dx * sin + dy * cos;     // forward (same basis as renderSeg::toCam)
     float tx    = dx * cos - dy * sin;     // rightward
@@ -150,7 +150,7 @@ bool R_ProjectSprite(vissprite_t& out, const mobj_t& t, const SpriteCache& sprit
     out.scale = scale;
     out.x1 = x1; out.x2 = x2;
     out.xTrueLeft = xTrueLeft;
-    out.gzt = static_cast<float>(t.z >> FRACBITS) + static_cast<float>(v.patch->topoffset);
+    out.gzt = fixedToWorld(t.z) + static_cast<float>(v.patch->topoffset);
     out.patch = v.patch;
     out.flip = v.flip;
     out.fuzz = (t.flags & MF_SHADOW) != 0;   // P7: spectres

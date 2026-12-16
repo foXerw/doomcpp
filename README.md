@@ -130,6 +130,21 @@ when `assets/freedoom1.wad` exists):
 ctest --test-dir build --build-config Release --output-on-failure
 ```
 
+### Renderer regression checks
+
+The unit tests generate their own textures and geometry. They run without a WAD.
+To run only the visual stability checks after building, use
+
+```bash
+ctest --test-dir build -C Release --output-on-failure -R 'Splitting a wall|moving opening|single convex room|Floor texels|Moving sprites'
+```
+
+The tests compare a continuous wall with a split wall over 81 views, compare
+whole and segmented floor spans over 72 rotations, and check pixel colors as
+a masked opening moves and a sprite crosses an occlusion boundary. They also
+exercise single-room maps without partition nodes. Use the map coverage audit
+below to check for unpainted pixels on actual levels.
+
 ## Diagnostics
 
 ```bash
