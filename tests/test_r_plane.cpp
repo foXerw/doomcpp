@@ -326,3 +326,24 @@ TEST_CASE("Streaming plane spans match the row scan for every pair of column int
         REQUIRE(depth == refDepth);
     }
 }
+
+TEST_CASE("Recycled plane columns forget previous sky, material and coverage") {
+    std::vector<Visplane> active, spare(2);
+    for (auto& p : spare) {
+        p.sky = true;
+        p.top.assign(12, 0);
+        p.bottom.assign(12, 31);
+    }
+    Flat flat{};
+    const int base = R_FindPlane(active, 8, &flat, 160, false, 8, &spare);
+    REQUIRE(R_CheckPlane(active, base, 0, 7, &spare) == base);
+    active[base].top[4] = 1;
+    const int split = R_CheckPlane(active, base, 4, 6, &spare);
+    REQUIRE(split != base);
+    CHECK(spare.empty());
+    CHECK_FALSE(active[split].sky);
+    CHECK(active[split].flat == &flat);
+    CHECK(active[split].lightlevel == 160);
+    CHECK(active[split].top == std::vector<int>(8, kOpenTop));
+    CHECK(active[split].bottom == std::vector<int>(8, kOpenBot));
+}

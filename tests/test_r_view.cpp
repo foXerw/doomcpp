@@ -83,3 +83,31 @@ TEST_CASE("A single convex room needs no partition nodes") {
     CHECK(pixels[32*64+32] == 0x00ffffffu);
     CHECK(std::count(pixels.begin(),pixels.end(),0u) == 0);
 }
+
+TEST_CASE("Reused view buffers follow viewport, lighting and texture changes") {
+    auto m = makeWall(true);
+    const auto textures = grid();
+    constexpr uint32_t clear = 0xff00ffff;
+    const TextureLookup solid(std::vector<Texture>{{"GRID",1,1,{0xff0000ff}}});
+    for (auto [w,h] : {std::pair{320,168}, {640,336}, {321,169}, {97,97}, {320,168}}) {
+        CAPTURE(w);
+        CAPTURE(h);
+        std::vector<uint32_t> pixels(w*h+2, 0x12345678u);
+        auto draw = [&](const TextureLookup& t) {
+            R_RenderView(pixels.data()+1,w,h,m,t,0,0,0,0,0,nullptr,nullptr,clear);
+            REQUIRE(pixels.front() == 0x12345678u);
+            REQUIRE(pixels.back() == 0x12345678u);
+            REQUIRE(std::count(pixels.begin(),pixels.end(),clear) == 0);
+        };
+        draw(textures);
+        const auto reference = pixels;
+        draw(solid);
+        CHECK(std::count(pixels.begin(),pixels.end(),0xff0000ffu) == w*h);
+        m.sectors[0].lightlevel = 0;
+        draw(solid);
+        CHECK(std::count(pixels.begin(),pixels.end(),0x000000ffu) == w*h);
+        m.sectors[0].lightlevel = 255;
+        draw(textures);
+        CHECK(pixels == reference);
+    }
+}

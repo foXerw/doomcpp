@@ -136,13 +136,16 @@ The unit tests generate their own textures and geometry. They run without a WAD.
 To run only the visual stability checks after building, use
 
 ```bash
-ctest --test-dir build -C Release --output-on-failure -R 'Splitting a wall|moving opening|single convex room|Floor texels|Moving sprites'
+ctest --test-dir build -C Release --output-on-failure -R 'Splitting a wall|moving opening|single convex room|Floor texels|Moving sprites|Reused view buffers|Recycled plane columns'
 ```
 
 The tests compare a continuous wall with a split wall over 81 views, compare
 whole and segmented floor spans over 72 rotations, and check pixel colors as
 a masked opening moves and a sprite crosses an occlusion boundary. They also
-exercise single-room maps without partition nodes. Use the map coverage audit
+exercise single-room maps without partition nodes. Cache tests alternate
+viewport sizes, textures and light levels and verify that recycled column
+buffers start empty. These sizes apply to the renderer test harness. The
+default game window and HUD are unchanged. Use the map coverage audit
 below to check for unpainted pixels on actual levels.
 
 With Freedoom Phase 1 installed, `ctest --test-dir build -C Release -R motion_audit`

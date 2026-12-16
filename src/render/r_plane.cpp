@@ -14,8 +14,21 @@ float R_DistanceShade(float depth) {
     return s;
 }
 
+// Reuse only the column storage. Both callers initialize all plane metadata.
+static Visplane acquirePlane(std::vector<Visplane>* spare, size_t width) {
+    Visplane plane;
+    if (spare && !spare->empty()) {
+        plane.top.swap(spare->back().top);
+        plane.bottom.swap(spare->back().bottom);
+        spare->pop_back();
+    }
+    plane.top.assign(width, kOpenTop);
+    plane.bottom.assign(width, kOpenBot);
+    return plane;
+}
+
 int R_FindPlane(std::vector<Visplane>& vps, float height, const Flat* flat,
-                int light, bool sky, int w) {
+                int light, bool sky, int w, std::vector<Visplane>* spare) {
     if (sky) { height = 0; light = 0; }   // all sky merges into one plane
     for (size_t i = 0; i < vps.size(); ++i) {
         const Visplane& p = vps[i];
@@ -25,16 +38,15 @@ int R_FindPlane(std::vector<Visplane>& vps, float height, const Flat* flat,
             && (sky || p.flat == flat))
             return static_cast<int>(i);
     }
-    Visplane p;
+    Visplane p = acquirePlane(spare, w);
     p.height = height; p.flat = flat; p.lightlevel = light; p.sky = sky;
     p.minx = w; p.maxx = -1;            // empty (minx > maxx)
-    p.top.assign(w, kOpenTop);
-    p.bottom.assign(w, kOpenBot);
     vps.push_back(std::move(p));
     return static_cast<int>(vps.size() - 1);
 }
 
-int R_CheckPlane(std::vector<Visplane>& vps, int idx, int start, int stop) {
+int R_CheckPlane(std::vector<Visplane>& vps, int idx, int start, int stop,
+                 std::vector<Visplane>* spare) {
     Visplane& pl = vps[idx];
     int intrl, intrh, unionl, unionh;
     if (start < pl.minx) { intrl = pl.minx; unionl = start; }
@@ -49,11 +61,9 @@ int R_CheckPlane(std::vector<Visplane>& vps, int idx, int start, int stop) {
         return idx;
     }
     // collision: create a new plane (copy identity), claim [start,stop]
-    Visplane np;
+    Visplane np = acquirePlane(spare, pl.top.size());
     np.height = pl.height; np.flat = pl.flat; np.lightlevel = pl.lightlevel; np.sky = pl.sky;
     np.minx = start; np.maxx = stop;
-    np.top.assign(pl.top.size(), kOpenTop);
-    np.bottom.assign(pl.bottom.size(), kOpenBot);
     vps.push_back(std::move(np));
     return static_cast<int>(vps.size() - 1);
 }

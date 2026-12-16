@@ -19,7 +19,15 @@ bool g_forceOpaque = false;          // diagnostics only (see R_SetForceOpaqueFo
 int  g_probeCol = -1;                // diagnostics: trace one screen column
 bool g_seamFill = true;              // paint leftover pixels from their neighbour
 
+struct SectorPlanes {
+    int ceiling = -1, floor = -1;
+    bool ready = false, skyCeiling = false, skyFloor = false;
+};
+
 struct Cam {
+    std::vector<SectorPlanes> sectors;
+    std::vector<Visplane> spare;
+    std::vector<float> spriteDepth;
     float px, py, sin, cos, eyeZ, focal;
     int w, h;
     uint32_t* fb;
@@ -149,8 +157,14 @@ void renderSeg(Cam& c, const MapData& m, const seg_t& sg) {
     // --- Visplane marking (P3b): reserve ceiling/floor plane ranges over [x0,x1] ---
     const char* ceilPicF = sec.ceilingpic;
     const char* floorPicF = sec.floorpic;
-    bool skyCeilF = TextureLookup::isSky(ceilPicF);
-    bool skyFloorF = TextureLookup::isSky(floorPicF);
+    auto& planes = c.sectors[sg.frontsector];
+    if (!planes.ready) {
+        planes.skyCeiling = TextureLookup::isSky(ceilPicF);
+        planes.skyFloor = TextureLookup::isSky(floorPicF);
+        planes.ready = true;
+    }
+    const bool skyCeilF = planes.skyCeiling;
+    const bool skyFloorF = planes.skyFloor;
     const char* ceilPicB = twoSided ? m.sectors[sg.backsector].ceilingpic : ceilPicF;
     const char* floorPicB = twoSided ? m.sectors[sg.backsector].floorpic : floorPicF;
     int lightB = twoSided ? m.sectors[sg.backsector].lightlevel : light;
@@ -171,17 +185,16 @@ void renderSeg(Cam& c, const MapData& m, const seg_t& sg) {
     if (fH_f >= static_cast<int>(c.eyeZ) && !skyFloorF) markFloor = false;  // floor above view (sky always)
     if (cH_f <= static_cast<int>(c.eyeZ) && !skyCeilF) markCeil = false; // ceiling below view
 
-    int ceilPlane = -1, floorPlane = -1;
-    if (markCeil) {
-        const Flat* cf = skyCeilF ? nullptr : c.tex->flatForFrame(ceilPicF, c.tick);
-        ceilPlane = R_FindPlane(c.vps, static_cast<float>(cH_f), cf, light, skyCeilF, c.w);
-        ceilPlane = R_CheckPlane(c.vps, ceilPlane, x0, x1);
-    }
-    if (markFloor) {
-        const Flat* ff = skyFloorF ? nullptr : c.tex->flatForFrame(floorPicF, c.tick);
-        floorPlane = R_FindPlane(c.vps, static_cast<float>(fH_f), ff, light, skyFloorF, c.w);
-        floorPlane = R_CheckPlane(c.vps, floorPlane, x0, x1);
-    }
+    // Cache the first matching plane only. A split belongs to this segment alone.
+    auto reserve = [&](int& base, bool sky, const char* name, int height) {
+        if (base < 0) {
+            const Flat* flat = sky ? nullptr : c.tex->flatForFrame(name, c.tick);
+            base = R_FindPlane(c.vps, float(height), flat, light, sky, c.w, &c.spare);
+        }
+        return R_CheckPlane(c.vps, base, x0, x1, &c.spare);
+    };
+    const int ceilPlane = markCeil ? reserve(planes.ceiling, skyCeilF, ceilPicF, cH_f) : -1;
+    const int floorPlane = markFloor ? reserve(planes.floor, skyFloorF, floorPicF, fH_f) : -1;
 
     // Reserve planes first: their order breaks depth ties even when this
     // segment is hidden. Only skip the wall work, and preserve probe output.
@@ -343,7 +356,19 @@ void R_RenderView(uint32_t* fb, int w, int h, const MapData& map,
                   const std::vector<std::vector<const mobj_t*>>* thingsBySubsec,
                   uint32_t clearColor) {
     if (map.subsectors.empty()) return;
-    Cam c;
+    // Keep storage per rendering thread. All scene bindings and active ranges
+    // are refreshed below, including when the map or viewport changes.
+    static thread_local Cam c{};
+    const bool resized = c.w != w || c.h != h;
+    if (resized) {
+        c.vps.clear();
+        c.spare.clear();
+    } else {
+        for (auto& plane : c.vps) c.spare.push_back(std::move(plane));
+    }
+    c.vps.clear();
+    c.sectors.assign(map.sectors.size(), SectorPlanes{});
+    c.plane.spriteDepth = nullptr;
     c.px = px; c.py = py; c.eyeZ = eyeZ;
     c.sin = std::sin(ang); c.cos = std::cos(ang);
     c.w = w; c.h = h; c.fb = fb; c.focal = w / 2.0f;
@@ -359,14 +384,13 @@ void R_RenderView(uint32_t* fb, int w, int h, const MapData& map,
     c.plane.sky = tex.sky();
     c.plane.viewAng = ang;
     c.plane.skyScroll = static_cast<int>(animTick & 0x7fffffff);   // one column per anim tick
-    R_SetupPlaneTables(c.plane);
-    c.vps.clear();
+    if (resized) R_SetupPlaneTables(c.plane);
     c.vissprites.clear();
     c.sprites = sprites; c.thingsBySubsec = thingsBySubsec;
     for (int i = 0; i < w * h; ++i) fb[i] = clearColor;             // opaque black by default
     if (map.nodes.empty()) renderSubsector(c, map, 0);
     else renderNode(c, map, static_cast<uint32_t>(map.nodes.size() - 1));
-    std::vector<float> spriteDepth;
+    auto& spriteDepth = c.spriteDepth;
     if (!c.vissprites.empty()) {
         spriteDepth = c.worldDepthPx;
         c.plane.spriteDepth = &spriteDepth;

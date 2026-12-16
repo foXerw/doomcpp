@@ -30,8 +30,10 @@ struct PlaneCtx { int w=0,h=0; float focal=0,eyeZ=0,px=0,py=0,sin=0,cos=0; uint3
                   std::vector<float>* spriteDepth = nullptr; };
 
 float R_DistanceShade(float depth);
-int  R_FindPlane(std::vector<Visplane>& vps, float height, const Flat* flat, int light, bool sky, int w);
-int  R_CheckPlane(std::vector<Visplane>& vps, int idx, int start, int stop);
+int  R_FindPlane(std::vector<Visplane>& vps, float height, const Flat* flat, int light, bool sky, int w,
+                 std::vector<Visplane>* spare = nullptr);
+int  R_CheckPlane(std::vector<Visplane>& vps, int idx, int start, int stop,
+                 std::vector<Visplane>* spare = nullptr);
 void R_SetupPlaneTables(PlaneCtx& c);
 std::vector<std::tuple<int,int,int>> R_PlaneSpans(const Visplane& pl);  // (y,x1,x2) in draw order
 void R_DrawSpan(PlaneCtx& c, int y, int x1, int x2, const Flat* flat, float planeheight, int light, bool sky);
