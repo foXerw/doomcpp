@@ -15,6 +15,7 @@
 #include "core/m_fixed.h"     // FixedMul
 #include "core/m_tables.h"    // finecosine/finesine/R_InitTables
 #include "platform/i_video.h"
+#include "platform/frame.h"
 #include "platform/i_sound.h"
 #include "play/info.h"
 #include "play/p_setup.h"
@@ -1752,12 +1753,13 @@ int main(int argc, char** argv) {
         }
         // --- window / first-person 3D mode (P7 campaign loop) ---
         std::cout << "doomcpp 0.1.0  (P7 campaign)  WASD move, arrows turn, Space use, Ctrl fire,"
-                     " 1-8 weapons, G toss, F5/F9 save/load, ESC quit\n";
-        bool noSound = false;
+                     " 1-8 weapons, G toss, F2 mouse, F11 fullscreen, F5/F9 save/load, ESC quit\n";
+        bool noSound = false, smooth = true;
         std::string startLevel = "E1M1";
         for (int i = 1; i < argc; ++i) {
             const std::string a = argv[i];
             if (a == "--nosound") noSound = true;
+            else if (a == "--no-interpolation") smooth = false;
             else if (a == "--warp" && i + 1 < argc) startLevel = argv[++i];
         }
         WadFile wad("assets/freedoom1.wad");
@@ -1806,13 +1808,26 @@ int main(int argc, char** argv) {
         const fixed_t walkStrafe = 24 * 2048;
         const fixed_t runStrafe  = 40 * 2048;
         const angle_t turnSpeed = degreesToBam(4);      // ~4 deg/tic
-        constexpr uint32_t TIC_MS = 1000 / 35;
+        auto camera = [&]() -> frame::View {
+            return {fixedToWorld(w.player.mo->x), fixedToWorld(w.player.mo->y),
+                    fixedToWorld(w.player.viewz), w.player.mo->angle};
+        };
+        frame::Clock clock;
+        auto previousView = camera();
         Input in{};
-        bool running = true;
-        uint32_t prev = SDL_GetTicks(), acc = 0;
-        while (running) {
-            running = i_video::pollEvents(in);
-
+        auto resetTiming = [&]() {
+            clock.reset(SDL_GetTicks());
+            previousView = camera();
+            in.mouseX = 0;
+        };
+        resetTiming();
+        while (i_video::pollEvents(in)) {
+            if (in.focusChanged) resetTiming();
+            if (!in.focused) {
+                SDL_Delay(16);
+                continue;
+            }
+            const auto priorState = state;
             if (state == GameState::Title) {
                 if (in.enter || in.use) {
                     in.enter = in.use = false;
@@ -1860,14 +1875,15 @@ int main(int argc, char** argv) {
                     } else {
                         I_Printf("no save file");
                     }
+                    resetTiming();
                 }
                 if (in.spawn) {
                     in.spawn = false;
                     P_TossBarrel(w);
                 }
-                uint32_t now = SDL_GetTicks();
-                acc += (now - prev); prev = now;
-                for (int n = 0; n < 4 && acc >= TIC_MS; ++n, acc -= TIC_MS) {
+                const int steps = clock.advance(SDL_GetTicks());
+                for (int n = 0; n < steps; ++n) {
+                    previousView = camera();
                     int fwd = (in.forward ? 1 : 0) - (in.back ? 1 : 0);
                     int str = (in.strafeRight ? 1 : 0) - (in.strafeLeft ? 1 : 0);
                     int trn = (in.turnLeft ? 1 : 0) - (in.turnRight ? 1 : 0);
@@ -1877,7 +1893,7 @@ int main(int argc, char** argv) {
                     const fixed_t thrust = in.run ? runThrust : walkThrust;
                     const fixed_t side   = in.run ? runStrafe : walkStrafe;
                     P_MovePlayerWorld(w, w.player,
-                                      fwd * thrust, str * side, trn * turnSpeed);
+                                      fwd * thrust, str * side, trn * turnSpeed + frame::consumeTurn(in.mouseX));
                     if (!w.player.dead) P_TouchSpecialThings(w, *w.player.mo);
                     P_RunThinkers(w);
                     if (!w.player.dead) P_CheckSecrets(w, *w.player.mo);
@@ -1893,7 +1909,11 @@ int main(int argc, char** argv) {
             }
 
             in.enter = in.save = in.load = false;
-            in.use = false;
+            // Keep edge events across display frames with no simulation tick.
+            if (state != priorState || state != GameState::Playing) {
+                in = Input{};
+                if (state == GameState::Playing) resetTiming();
+            }
 
             if (state == GameState::Title) {
                 title.draw(fb.data(), FB_W, FB_H, font, w.tic);
@@ -1907,11 +1927,11 @@ int main(int argc, char** argv) {
             } else {
                 P_BuildThingsBySubsec(w);
                 constexpr int VIEW_H = FB_H - 32;   // vanilla 320x168 view + status bar
+                const auto current = camera();
+                const auto view = smooth && state == GameState::Playing
+                    ? frame::interpolate(previousView, current, clock.fraction()) : current;
                 R_RenderView(fb.data(), FB_W, VIEW_H, map, tex,
-                             fixedToWorld(w.player.mo->x),
-                             fixedToWorld(w.player.mo->y),
-                             bamToRendererRad(w.player.mo->angle),
-                             fixedToWorld(w.player.viewz),
+                             view.x, view.y, bamToRendererRad(view.yaw), view.z,
                              w.tic, &sprites, &w.thingsBySubsec);
                 drawPlayerSprites(w, sprites, fb.data(), FB_W, VIEW_H);
                 stbar.draw(fb.data(), FB_W, FB_H, w.player);

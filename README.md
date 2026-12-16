@@ -71,6 +71,8 @@ code; a documented permanent deviation — collision/play code is 16.16 fixed-po
 | Key | Action |
 | --- | --- |
 | WASD / arrows | Move / turn |
+| F2 | Toggle horizontal mouse turning and cursor capture |
+| F11 | Toggle borderless desktop fullscreen |
 | Shift | Run |
 | Space | Use (doors, switches, exits) |
 | Ctrl | Fire |
@@ -80,7 +82,14 @@ code; a documented permanent deviation — collision/play code is 16.16 fixed-po
 | Enter | Start from the title screen; continue past intermission / death / victory |
 | ESC | Quit |
 
-`--warp E#M#` starts on any level; `--nosound` disables audio.
+`--warp E#M#` starts on any level. `--nosound` disables audio.
+Use `--no-interpolation` for the current simulation pose without camera smoothing.
+The simulation runs at 35 Hz. By default the camera blends the last two poses
+between ticks, adding up to one tick of display latency.
+
+Resize the window freely. The 320×200 image and HUD stay centered at 8:5
+with black bars as needed. Switching away pauses simulation and releases
+the mouse. Press F2 again after returning to recapture it.
 
 ## Roadmap
 

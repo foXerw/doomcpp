@@ -1,5 +1,6 @@
 add_executable(doomcpp_tests
     test_main.cpp
+    test_frame.cpp
     test_smoke.cpp
     test_i_system.cpp
     test_m_fixed.cpp

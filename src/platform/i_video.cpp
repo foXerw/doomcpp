@@ -1,8 +1,9 @@
 #define SDL_MAIN_HANDLED
 #include <SDL2/SDL.h>
 #include "i_video.h"
+#include "frame.h"
 #include "core/i_system.h"
-#include <cstring>
+#include <algorithm>
 #include <string>
 
 namespace {
@@ -27,7 +28,7 @@ bool init(int width, int height, const std::string& title) {
     }
     g_window = SDL_CreateWindow(title.c_str(),
         SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-        width * 2, height * 2, SDL_WINDOW_SHOWN);
+        width * 2, height * 2, SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
     if (!g_window) {
         I_Printf(std::string("SDL_CreateWindow failed: ") + SDL_GetError());
         return false;
@@ -43,6 +44,9 @@ bool init(int width, int height, const std::string& title) {
         I_Printf(std::string("SDL_CreateRenderer failed: ") + SDL_GetError());
         return false;
     }
+    SDL_SetWindowMinimumSize(g_window, width, height);
+    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "nearest");
+    SDL_SetRenderDrawColor(g_renderer, 0, 0, 0, 255);
     g_texture = SDL_CreateTexture(g_renderer, PIXEL_FORMAT,
         SDL_TEXTUREACCESS_STREAMING, width, height);
     if (!g_texture) {
@@ -53,15 +57,18 @@ bool init(int width, int height, const std::string& title) {
 }
 
 void present(const std::uint32_t* pixels) {
-    void* dst   = nullptr;
-    int   pitch = 0;
-    SDL_LockTexture(g_texture, nullptr, &dst, &pitch);
-    std::memcpy(dst, pixels,
-        static_cast<size_t>(g_w) * static_cast<size_t>(g_h) * sizeof(std::uint32_t));
-    SDL_UnlockTexture(g_texture);
-
+    // SDL handles driver-specific texture pitch. Fit the whole framebuffer,
+    // including the HUD, in physical output pixels on high-DPI displays.
+    if (SDL_UpdateTexture(g_texture, nullptr, pixels, g_w * sizeof(*pixels)) != 0) {
+        I_Printf(std::string("SDL_UpdateTexture failed: ") + SDL_GetError());
+        return;
+    }
+    int w, h;
+    if (SDL_GetRendererOutputSize(g_renderer, &w, &h) || w <= 0 || h <= 0) return;
+    const auto box = frame::fit(g_w, g_h, w, h);
+    const SDL_Rect dst{box.x, box.y, box.w, box.h};
     SDL_RenderClear(g_renderer);
-    SDL_RenderCopy(g_renderer, g_texture, nullptr, nullptr);
+    SDL_RenderCopy(g_renderer, g_texture, nullptr, &dst);
     SDL_RenderPresent(g_renderer);
 }
 
@@ -75,19 +82,39 @@ bool pollEvents() {
 }
 
 bool pollEvents(Input& input) {
-    const Uint8* kb = SDL_GetKeyboardState(nullptr);
-    input.forward     = kb[SDL_SCANCODE_W] || kb[SDL_SCANCODE_UP];
-    input.back        = kb[SDL_SCANCODE_S] || kb[SDL_SCANCODE_DOWN];
-    input.turnLeft    = kb[SDL_SCANCODE_LEFT];
-    input.turnRight   = kb[SDL_SCANCODE_RIGHT];
-    input.strafeLeft  = kb[SDL_SCANCODE_A];
-    input.strafeRight = kb[SDL_SCANCODE_D];
-    input.fire        = kb[SDL_SCANCODE_LCTRL] || kb[SDL_SCANCODE_RCTRL];
-    input.run         = kb[SDL_SCANCODE_LSHIFT] || kb[SDL_SCANCODE_RSHIFT];
+    input.focusChanged = false;
     SDL_Event ev;
     while (SDL_PollEvent(&ev)) {
         if (ev.type == SDL_QUIT) return false;
         if (ev.type == SDL_KEYDOWN && ev.key.keysym.sym == SDLK_ESCAPE) return false;
+        if (ev.type == SDL_WINDOWEVENT) {
+            if (ev.window.event == SDL_WINDOWEVENT_FOCUS_LOST) {
+                SDL_SetRelativeMouseMode(SDL_FALSE);
+                input = Input{};
+                input.focused = false;
+                input.focusChanged = true;
+            } else if (ev.window.event == SDL_WINDOWEVENT_FOCUS_GAINED) {
+                input.focused = true;
+                input.focusChanged = true;
+            }
+        }
+        if (!input.focused) continue;
+        if (ev.type == SDL_KEYDOWN && !ev.key.repeat) {
+            if (ev.key.keysym.scancode == SDL_SCANCODE_F11) {
+                const bool full = SDL_GetWindowFlags(g_window) & SDL_WINDOW_FULLSCREEN;
+                if (SDL_SetWindowFullscreen(g_window, full ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP))
+                    I_Printf(SDL_GetError());
+            }
+            if (ev.key.keysym.scancode == SDL_SCANCODE_F2) {
+                input.mouseX = 0;
+                if (SDL_SetRelativeMouseMode(SDL_GetRelativeMouseMode() ? SDL_FALSE : SDL_TRUE))
+                    I_Printf(SDL_GetError());
+            }
+        }
+        if (ev.type == SDL_MOUSEMOTION && SDL_GetRelativeMouseMode()) {
+            input.mouseX = static_cast<int>(std::clamp<int64_t>(
+                int64_t(input.mouseX) + ev.motion.xrel, -32768, 32768));
+        }
         // P5a toss key: G, edge-triggered (repeat==0 so holding doesn't flood).
         if (ev.type == SDL_KEYDOWN && ev.key.keysym.scancode == SDL_SCANCODE_G &&
             ev.key.repeat == 0)
@@ -114,6 +141,16 @@ bool pollEvents(Input& input) {
             input.weaponSwitch = ev.key.keysym.scancode - SDL_SCANCODE_1;
         }
     }
+    if (!input.focused) return true;
+    const Uint8* kb = SDL_GetKeyboardState(nullptr);
+    input.forward     = kb[SDL_SCANCODE_W] || kb[SDL_SCANCODE_UP];
+    input.back        = kb[SDL_SCANCODE_S] || kb[SDL_SCANCODE_DOWN];
+    input.turnLeft    = kb[SDL_SCANCODE_LEFT];
+    input.turnRight   = kb[SDL_SCANCODE_RIGHT];
+    input.strafeLeft  = kb[SDL_SCANCODE_A];
+    input.strafeRight = kb[SDL_SCANCODE_D];
+    input.fire        = kb[SDL_SCANCODE_LCTRL] || kb[SDL_SCANCODE_RCTRL];
+    input.run         = kb[SDL_SCANCODE_LSHIFT] || kb[SDL_SCANCODE_RSHIFT];
     return true;
 }
 
