@@ -213,3 +213,34 @@ TEST_CASE("R_DrawSpan: sky never occludes anything") {
     CHECK(fb[6 * 8 + 3] == kSkyColor);                           // drawn...
     CHECK(std::isinf(depth[6 * 8 + 3]));                         // ...but infinitely far
 }
+
+TEST_CASE("Near surfaces survive later floor and sky passes") {
+    PlaneCtx c{};
+    c.w = c.h = 8;
+    c.focal = 4;
+    c.cos = 1;
+    R_SetupPlaneTables(c);
+    constexpr uint32_t red = 0xff0000ff;
+    std::vector<uint32_t> pixels(64, red);
+    std::vector<float> depth(64, 2.f);
+    c.fb = pixels.data();
+    c.depth = &depth;
+    Flat flat{};
+    flat.rgba.assign(4096, 0x0000ffff);
+    const int i = 6 * 8 + 3;
+    depth[i+1] = std::numeric_limits<float>::infinity();
+    R_DrawSpan(c, 6, 3, 4, &flat, 4, 255, false);
+    CHECK(pixels[i] == red);
+    CHECK(depth[i] == 2.f);
+    CHECK(pixels[i+1] == 0x0000ffff);
+    R_DrawSpan(c, 6, 3, 4, nullptr, 0, 255, true);
+    CHECK(pixels[i] == red);
+    CHECK(pixels[i+1] == 0x0000ffff);
+    Patch sky{};
+    sky.width = sky.height = 1;
+    sky.rgba = {0x00ff00ff};
+    c.sky = &sky;
+    R_DrawSpan(c, 6, 3, 4, nullptr, 0, 255, true);
+    CHECK(pixels[i] == red);
+    CHECK(pixels[i+1] == 0x0000ffff);
+}

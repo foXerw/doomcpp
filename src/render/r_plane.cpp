@@ -1,3 +1,4 @@
+#include "r_raster.h"
 #include "r_plane.h"
 #include "r_data.h"   // Flat, Patch
 #include <algorithm>
@@ -102,7 +103,7 @@ void R_DrawSpan(PlaneCtx& c, int y, int x1, int x2, const Flat* flat,
         // without SKY1) keep the old flat colour.
         if (!c.sky || c.sky->width <= 0 || c.sky->rgba.empty()) {
             for (int x = x1; x <= x2; ++x)
-                if (x >= 0 && x < c.w) c.fb[(size_t)y * c.w + x] = kSkyColor;
+                if (x >= 0 && x < c.w) raster::writeSky(c.fb, c.depth, (size_t)y * c.w + x, kSkyColor);
             return;
         }
         constexpr float kTwoPi = 6.2831853071795864769f;
@@ -120,7 +121,8 @@ void R_DrawSpan(PlaneCtx& c, int y, int x1, int x2, const Flat* flat,
             int ty = static_cast<int>(static_cast<float>(above) * sh /
                                       std::max(c.h / 2, 1));
             if (ty >= sh) ty = sh - 1;
-            c.fb[(size_t)y * c.w + x] = c.sky->rgba[(size_t)ty * sw + tx] | 0xFFu;
+            raster::writeSky(c.fb, c.depth, (size_t)y * c.w + x,
+                             c.sky->rgba[(size_t)ty * sw + tx] | 0xFFu);
         }
         return;
     }
@@ -140,19 +142,16 @@ void R_DrawSpan(PlaneCtx& c, int y, int x1, int x2, const Flat* flat,
     const float depthVal = dist + 0.5f;
     for (int x = x1; x <= x2; ++x) {
         if (x >= 0 && x < c.w) {
-            if (c.depth) {
-                float& slot = (*c.depth)[static_cast<size_t>(y) * c.w + x];
-                if (depthVal < slot) slot = depthVal;
-            }
             int tx = static_cast<int>(std::floor(wx)) & 63;
             int ty = static_cast<int>(std::floor(wy)) & 63;
             uint32_t t = flat->rgba[(size_t)ty * flat->width + tx];
             uint8_t rr = static_cast<uint8_t>((t >> 24 & 0xFF) * shade);
             uint8_t gg = static_cast<uint8_t>((t >> 16 & 0xFF) * shade);
             uint8_t bb = static_cast<uint8_t>((t >> 8  & 0xFF) * shade);
-            c.fb[(size_t)y * c.w + x] =
+            const uint32_t color =
                 (static_cast<uint32_t>(rr) << 24) | (static_cast<uint32_t>(gg) << 16) |
                 (static_cast<uint32_t>(bb) << 8) | 0xFFu;
+            raster::writeOpaque(c.fb, c.depth, (size_t)y * c.w + x, depthVal, color);
         }
         wx += stepX; wy += stepY;
     }

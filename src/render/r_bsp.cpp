@@ -1,3 +1,4 @@
+#include "r_raster.h"
 #include "r_bsp.h"
 #include <cstdio>
 #include "r_draw.h"
@@ -63,22 +64,25 @@ void drawCol(Cam& c, int x, float scale, const Texture& T, float U, int rowoffse
         // 1 map unit = 1 texel. V grows DOWNWARD from the texture's anchor height (anchorZ is the
         // world z where texture V=0; vanilla r_segs.c texturemid selected by ML_DONTPEGTOP/BOTTOM).
         float V = (anchorZ - z) + rowoffset;
-        int vi = static_cast<int>(std::floor(V)); vi %= T.height; if (vi < 0) vi += T.height;
+        const auto mode = (solid || upper || lower) ? raster::VerticalMode::Repeat
+                                                    : raster::VerticalMode::Single;
+        int vi = raster::textureRow(V, T.height, mode);
+        if (vi < 0) continue;
         int ui = static_cast<int>(std::floor(U));   ui %= T.width;  if (ui < 0) ui += T.width;
         uint32_t texel = T.rgba[static_cast<size_t>(vi) * T.width + ui];
         if (!(texel & 0xFFu)) {                                      // transparent (masked) texel
-            if (g_forceOpaque) c.fb[static_cast<size_t>(y) * c.w + x] = 0x000000FFu;   // diagnostics
+            if (g_forceOpaque) raster::writeOpaque(c.fb, &c.worldDepthPx,
+                static_cast<size_t>(y) * c.w + x, colDepth, 0x000000FFu);   // diagnostics
             else c.seeThru[static_cast<size_t>(y) * c.w + x] = 1;   // a hole by design, not a seam
             continue;
         }
         uint8_t r = static_cast<uint8_t>((texel >> 24 & 0xFF) * shade);
         uint8_t g = static_cast<uint8_t>((texel >> 16 & 0xFF) * shade);
         uint8_t b = static_cast<uint8_t>((texel >> 8  & 0xFF) * shade);
-        c.fb[static_cast<size_t>(y) * c.w + x] =
-            (static_cast<uint32_t>(r) << 24) | (static_cast<uint32_t>(g) << 16) |
-            (static_cast<uint32_t>(b) << 8) | 0xFFu;
-        if (colDepth < c.worldDepthPx[static_cast<size_t>(y) * c.w + x])
-            c.worldDepthPx[static_cast<size_t>(y) * c.w + x] = colDepth;
+        const uint32_t color = (uint32_t(r) << 24) | (uint32_t(g) << 16) |
+                               (uint32_t(b) << 8) | 0xFFu;
+        raster::writeOpaque(c.fb, &c.worldDepthPx, static_cast<size_t>(y) * c.w + x,
+                            colDepth, color);
     }
     if (solid || upper) c.ceilingClip[x] = std::max(c.ceilingClip[x], std::min(static_cast<int>(std::floor(syBot)), c.h - 1));
     if (solid || lower) c.floorClip[x]   = std::min(c.floorClip[x],   std::max(static_cast<int>(std::ceil(syTop)),  0));
@@ -114,9 +118,13 @@ void renderSeg(Cam& c, const MapData& m, const seg_t& sg) {
     if (d0 <= nearZ && d1 <= nearZ) return;
     if (d0 <= nearZ) { float t = (nearZ - d0) / (d1 - d0); d0 = nearZ; r0 += (r1 - r0) * t; }
     else if (d1 <= nearZ) { float t = (nearZ - d1) / (d0 - d1); d1 = nearZ; r1 += (r0 - r1) * t; }
-    int x0 = static_cast<int>(c.w / 2 + c.focal * r0 / d0);
-    int x1 = static_cast<int>(c.w / 2 + c.focal * r1 / d1);
-    if (x0 > x1) std::swap(x0, x1);
+    // Integer sample centres, left inclusive and right exclusive.
+    float left = c.w / 2.0f + c.focal * r0 / d0;
+    float right = c.w / 2.0f + c.focal * r1 / d1;
+    if (left > right) std::swap(left, right);
+    int x0 = raster::columnBoundary(left);
+    int x1 = raster::columnBoundary(right) - 1;
+    if (x0 > x1) return;
     if (x1 < 0 || x0 >= c.w) return;
     x0 = std::max(0, x0); x1 = std::min(c.w - 1, x1);
 
@@ -197,19 +205,8 @@ void renderSeg(Cam& c, const MapData& m, const seg_t& sg) {
             continue;
         }
         float t = (sx * d0o - r0o) / denom;
-        // The projected column range [x0,x1] decides whether this seg covers the column, but
-        // the ray/line intersection can land a hair outside [0,1] at exactly those two edge
-        // columns (float rounding between the forward and inverse projection). Dropping them
-        // left a 1px black seam where two walls meet (E2M6 column 289: 105 unpainted pixels),
-        // because the seg's plane marking is skipped along with its wall. Snap the edge columns
-        // to the segment end; still reject anything else that is genuinely outside.
-        if (t < -0.001f || t > 1.001f) {
-            if (x != x0 && x != x1) {
-                if (probe) std::printf(" -> SKIP t=%.4f outside seg\n", t);
-                continue;
-            }
-            t = std::clamp(t, 0.0f, 1.0f);
-        }
+        if (t < -0.001f || t > 1.001f) continue;
+        t = std::clamp(t, 0.0f, 1.0f);
         float depth = d0o + t * (d1o - d0o);
         if (depth <= nearZ) continue;
         float scale = 1.0f / depth;
@@ -285,12 +282,12 @@ void renderSeg(Cam& c, const MapData& m, const seg_t& sg) {
                                                            : static_cast<float>(fH_b);
                 drawCol(c, x, scale, *botT, U, sd.rowoffset, anchor, fH_b, fH_f, light, false, false, /*lower*/true, depth);
             }
-            // masked middle (fences/grates): floats in the back opening; transparent pixels see through; no clip update.
-            // Same one-sided-mid pegging as vanilla's masked draw (default top at ceiling, else bottom at floor).
-            if (midT && cH_b > fH_b) {
-                float anchor = (L.flags & ML_DONTPEGBOTTOM) ? static_cast<float>(fH_f) + midT->height
-                                                            : static_cast<float>(cH_f);
-                drawCol(c, x, scale, *midT, U, sd.rowoffset, anchor, cH_b, fH_b, light, false, false, false, depth);
+            // A single image occupies the shared opening between the two spaces.
+            const raster::Opening opening{openTop, openBot};
+            if (midT && opening.visible()) {
+                float anchor = opening.anchor((L.flags & ML_DONTPEGBOTTOM) != 0, midT->height);
+                drawCol(c, x, scale, *midT, U, sd.rowoffset, anchor, openTop, openBot,
+                        light, false, false, false, depth);
             }
         }
     }
@@ -377,11 +374,12 @@ void R_RenderView(uint32_t* fb, int w, int h, const MapData& map,
                 // geometry behind it shows; when there is none, vanilla shows black there too.
                 // Only a pixel nobody *chose* to paint is a seam worth repairing.
                 if (c.seeThru[static_cast<size_t>(y) * w + x]) continue;
-                if (y > 0 && (fb[static_cast<size_t>(y - 1) * w + x] & 0xFFu) == 0xFFu)
-                    p = fb[static_cast<size_t>(y - 1) * w + x];
-                else if (y + 1 < h && (fb[static_cast<size_t>(y + 1) * w + x] & 0xFFu) == 0xFFu)
-                    p = fb[static_cast<size_t>(y + 1) * w + x];
-                else p = 0x000000FFu;                               // nothing in this column
+                const size_t i = static_cast<size_t>(y) * w + x;
+                size_t source = i;
+                if (y > 0 && (fb[i - w] & 0xFFu) == 0xFFu) source = i - w;
+                else if (y + 1 < h && (fb[i + w] & 0xFFu) == 0xFFu) source = i + w;
+                p = source == i ? 0x000000FFu : fb[source];
+                c.worldDepthPx[i] = c.worldDepthPx[source];
             }
     }
     // P4: painter's algorithm — sort vissprites far->near (depth DESC) and draw after visplanes.

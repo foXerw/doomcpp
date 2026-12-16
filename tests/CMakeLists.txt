@@ -22,6 +22,7 @@ add_executable(doomcpp_tests
     test_r_draw.cpp
     test_r_data.cpp
     test_r_plane.cpp
+    test_r_raster.cpp
     test_r_things.cpp
     test_info.cpp
     test_f_title.cpp
