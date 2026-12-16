@@ -23,6 +23,7 @@ doomcpp.*
 assets/*.wad
 
 # Render-dump artifacts (verification frames)
+/screenshots/
 *.bmp
 *.png
 

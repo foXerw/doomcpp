@@ -54,6 +54,7 @@ Press **Enter** on the title screen. To start on E1M2 with audio disabled, run
 | Shift | Run |
 | F2 | Toggle mouse capture and horizontal turning |
 | F11 | Toggle borderless desktop fullscreen |
+| F12 | Save a gameplay screenshot and camera details in `screenshots/` (.bmp and .txt) |
 | Space | Use doors, switches and exits |
 | Ctrl | Fire |
 | 1–8 | Select weapon |

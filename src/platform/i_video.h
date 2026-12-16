@@ -4,6 +4,7 @@
 
 // Movement/turn input state, SDL-free for the header.
 struct Input {
+    bool captureFrame = false;
     bool focused = true, focusChanged = false;
     int mouseX = 0;
     bool forward=false, back=false;

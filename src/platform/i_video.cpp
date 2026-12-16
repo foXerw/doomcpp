@@ -100,6 +100,7 @@ bool pollEvents(Input& input) {
         }
         if (!input.focused) continue;
         if (ev.type == SDL_KEYDOWN && !ev.key.repeat) {
+            if (ev.key.keysym.scancode == SDL_SCANCODE_F12) input.captureFrame = true;
             if (ev.key.keysym.scancode == SDL_SCANCODE_F11) {
                 const bool full = SDL_GetWindowFlags(g_window) & SDL_WINDOW_FULLSCREEN;
                 if (SDL_SetWindowFullscreen(g_window, full ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP))

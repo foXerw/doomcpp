@@ -170,13 +170,12 @@ TEST_CASE("R_DrawSpan maps the sky patch by view angle, not by screen column") {
         for (int ty = 0; ty < 4; ++ty)
             sky.rgba[ty * 16 + tx] = (static_cast<uint32_t>(tx) << 16) | 0xFFu;
     c.sky = &sky;
-    c.skyScroll = 0;
     R_DrawSpan(c, 1, 0, 7, nullptr, 4.0f, 255, true);
     const int midCol = static_cast<int>((fb[1 * 8 + 4] >> 16) & 0xFF);   // x=4 is left of centre
     const int right  = static_cast<int>((fb[1 * 8 + 7] >> 16) & 0xFF);
     CHECK(midCol != right);                       // the panorama varies across the screen
     CHECK((fb[1 * 8 + 0] & 0xFFu) == 0xFFu);      // sky is opaque, never "unpainted"
-    c.skyScroll = 4;                              // panning shifts the whole backdrop
+    c.viewAng = 1.57079632679f;  // rotate the camera a quarter turn
     std::fill(fb.begin(), fb.end(), 0u);
     R_DrawSpan(c, 1, 0, 7, nullptr, 4.0f, 255, true);
     CHECK(static_cast<int>((fb[1 * 8 + 4] >> 16) & 0xFF) != midCol);
@@ -346,4 +345,20 @@ TEST_CASE("Recycled plane columns forget previous sky, material and coverage") {
     CHECK(active[split].lightlevel == 160);
     CHECK(active[split].top == std::vector<int>(8, kOpenTop));
     CHECK(active[split].bottom == std::vector<int>(8, kOpenBot));
+}
+
+TEST_CASE("Sky rows run from clouds down to the horizon") {
+    Patch sky{1,4,0,0,{0x110000ff,0x220000ff,0x330000ff,0x440000ff}};
+    PlaneCtx c{};
+    c.w = c.h = 8;
+    c.focal = 4;
+    c.sky = &sky;
+    std::vector<uint32_t> pixels(64);
+    c.fb = pixels.data();
+    for (int y = 0; y < 8; ++y)
+        R_DrawSpan(c,y,0,7,nullptr,0,255,true);
+    CHECK(pixels[0] == sky.rgba.front());
+    CHECK(pixels[4*8] == sky.rgba.back());
+    for (int y = 1; y < 8; ++y)
+        CHECK(pixels[y*8] >= pixels[(y-1)*8]);
 }

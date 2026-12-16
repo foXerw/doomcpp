@@ -5,6 +5,9 @@
 #include <cstdint>
 #include <cstdio>
 #include <iostream>
+#include <filesystem>
+#include <fstream>
+#include <iomanip>
 #include <map>
 #include <set>
 #include <string>
@@ -49,6 +52,33 @@ static float bamToRendererRad(angle_t a) {
     constexpr double PI = 3.141592653589793;
     double aRad = static_cast<double>(a) * (2.0 * PI / 4294967296.0);
     return static_cast<float>(PI / 2.0 - aRad);
+}
+
+// Capture the precise rendered camera, including any between-tick interpolation.
+static void saveView(const uint32_t* pixels, int width, int height, const std::string& map,
+                     const frame::View& view, uint32_t tick, bool interpolated) {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    fs::create_directories("screenshots", ec);
+    if (ec) { I_Printf("Cannot create screenshots directory"); return; }
+    static unsigned id = 0;
+    std::string base;
+    do {
+        base = "screenshots/view-" + std::to_string(++id);
+        if (ec) { I_Printf("Cannot access screenshots directory"); return; }
+    } while (fs::exists(base + ".bmp", ec) || (!ec && fs::exists(base + ".txt", ec)));
+    if (ec || !writeBMP(base + ".bmp", pixels, width, height)) {
+        I_Printf("Cannot write screenshot");
+        return;
+    }
+    std::ofstream info(base + ".txt");
+    info << std::setprecision(9) << "map=" << map << "\ntick=" << tick
+         << "\nx=" << view.x << "\ny=" << view.y << "\neyeZ=" << view.z
+         << "\nyawDegrees=" << double(view.yaw) * 360.0 / 4294967296.0
+         << "\nyawBAM=" << view.yaw << "\ninterpolation=" << interpolated << '\n';
+    info.close();
+    I_Printf("Saved " + base + ".bmp");
+    if (!info) I_Printf("Cannot write screenshot details");
 }
 
 // Overlay the player's first-person weapon/flash sprites after the 3D view.
@@ -1827,6 +1857,8 @@ int main(int argc, char** argv) {
                 SDL_Delay(16);
                 continue;
             }
+            const bool captureFrame = in.captureFrame;
+            in.captureFrame = false;
             const auto priorState = state;
             if (state == GameState::Title) {
                 if (in.enter || in.use) {
@@ -1939,6 +1971,9 @@ int main(int argc, char** argv) {
                     font.drawCentered(fb.data(), FB_W, FB_H, 76, "YOU DIED", 2);
                     font.drawCentered(fb.data(), FB_W, FB_H, 104, "PRESS ENTER TO RESTART", 1);
                 }
+                if (captureFrame)
+                    saveView(fb.data(), FB_W, FB_H, levelName, view, w.tic,
+                             smooth && state == GameState::Playing);
             }
             i_video::present(fb.data());
         }

@@ -54,6 +54,7 @@ cmake --build build --config Release
 | Shift | 奔跑 |
 | F2 | 切换鼠标捕获和水平转向 |
 | F11 | 切换无边框全屏 |
+| F12 | 将游戏画面和相机信息保存到 `screenshots/`（同名 .bmp 和 .txt 文件） |
 | 空格 | 开门、操作开关、使用出口 |
 | Ctrl | 射击 |
 | 1–8 | 切换武器 |

@@ -21,11 +21,9 @@ struct Flat;    // r_data.h
 struct PlaneCtx { int w=0,h=0; float focal=0,eyeZ=0,px=0,py=0,sin=0,cos=0; uint32_t* fb=nullptr;
                   std::vector<float> yslope, distscale;
                   std::vector<float>* depth = nullptr;
-                  // Sky backdrop: the decoded SKY1 patch, the camera's yaw and a scroll in
-                  // texture columns. sky==nullptr -> the old flat kSkyColor fill.
+                  // The panorama is fixed in world space, independent of animation ticks.
                   const Patch* sky = nullptr;
                   float viewAng = 0.0f;
-                  int skyScroll = 0;
                   // Optional copy of wall depths for sprite contact tolerance only.
                   std::vector<float>* spriteDepth = nullptr; };
 
