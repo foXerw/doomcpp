@@ -68,15 +68,27 @@ TEST_CASE("parseTextureDefs reads name/dims/patches") {
     w32(b, 0);                                   // masked (ignored)
     w16(b, 2); w16(b, 2);                        // width, height
     w32(b, 0);                                   // columndirectory (ignored)
-    w16(b, 1);                                   // patchcount
+    w16(b, 2);                                   // patchcount
     // mappatch: originx=0, originy=0, patch=0
     w16(b, 0); w16(b, 0); w16(b, 0);
+    w16(b, 1); w16(b, 0);                       // stepdir and colormap
+    w16(b, 1); w16(b, -1); w16(b, 1);            // second patch starts at x=1
+    w16(b, 1); w16(b, 0);
     auto defs = parseTextureDefs(b.data(), b.size());
     REQUIRE(defs.size() == 1);
     CHECK(std::string(defs[0].name) == "WALL1");
     CHECK(defs[0].width == 2);
     CHECK(defs[0].height == 2);
-    REQUIRE(defs[0].patches.size() == 1);
+    REQUIRE(defs[0].patches.size() == 2);
+    CHECK(defs[0].patches[1].patch == 1);
+    CHECK(defs[0].patches[1].originx == 1);
+    CHECK(defs[0].patches[1].originy == -1);
+    const Patch left{1,2,0,0,{0xff0000ff,0xff0000ff}};
+    const Patch right{1,3,0,0,{0,0x00ff00ff,0x0000ffff}};
+    auto wall = compositeTexture(defs[0], {left,right});
+    const std::vector<uint32_t> expected{0xff0000ff,0x00ff00ff,0xff0000ff,0x0000ffff};
+    CHECK(wall.rgba == expected);
+    CHECK_THROWS(parseTextureDefs(b.data(), b.size()-1));
     CHECK(defs[0].patches[0].patch == 0);
     CHECK(defs[0].patches[0].originx == 0);
     CHECK(defs[0].patches[0].originy == 0);

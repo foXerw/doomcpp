@@ -134,9 +134,6 @@ void R_DrawSpan(PlaneCtx& c, int y, int x1, int x2, const Flat* flat,
     // A column must sample the same texel regardless of where a visible span starts.
     const double forwardX = c.px + double(dist) * c.sin;
     const double forwardY = c.py + double(dist) * c.cos;
-    // Half a map unit of slack: a sprite standing ON this plane has (almost) exactly this
-    // distance at its own foot row, and must not be clipped by the floor beneath it.
-    const float depthVal = dist + 0.5f;
     for (int x = x1; x <= x2; ++x) {
         if (x >= 0 && x < c.w) {
             const double right = double(c.distscale[x]) * dist;
@@ -151,7 +148,11 @@ void R_DrawSpan(PlaneCtx& c, int y, int x1, int x2, const Flat* flat,
             const uint32_t color =
                 (static_cast<uint32_t>(rr) << 24) | (static_cast<uint32_t>(gg) << 16) |
                 (static_cast<uint32_t>(bb) << 8) | 0xFFu;
-            raster::writeOpaque(c.fb, c.depth, (size_t)y * c.w + x, depthVal, color);
+            const size_t i = size_t(y) * c.w + x;
+            raster::writeOpaque(c.fb, c.depth, i, dist, color);
+            // Allow feet to touch a floor without changing wall vs. plane visibility.
+            if (c.spriteDepth)
+                (*c.spriteDepth)[i] = std::min((*c.spriteDepth)[i], dist + 0.5f);
         }
     }
 }

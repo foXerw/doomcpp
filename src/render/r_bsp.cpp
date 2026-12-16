@@ -358,7 +358,13 @@ void R_RenderView(uint32_t* fb, int w, int h, const MapData& map,
     for (int i = 0; i < w * h; ++i) fb[i] = clearColor;             // opaque black by default
     if (map.nodes.empty()) renderSubsector(c, map, 0);
     else renderNode(c, map, static_cast<uint32_t>(map.nodes.size() - 1));
+    std::vector<float> spriteDepth;
+    if (!c.vissprites.empty()) {
+        spriteDepth = c.worldDepthPx;
+        c.plane.spriteDepth = &spriteDepth;
+    }
     R_DrawPlanes(c.plane, c.vps);
+    if (c.plane.spriteDepth) c.worldDepthPx.swap(spriteDepth);
     // Coverage guarantee: a column can still hold a row that neither a wall nor a plane band
     // painted, when two adjacent segs at slightly different depths project the same world
     // height to neighbouring rows (float rounding; --renderaudit found 1px holes like this in

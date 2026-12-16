@@ -193,12 +193,15 @@ TEST_CASE("R_DrawSpan records the plane's forward depth (with a half-unit sprite
     std::vector<uint32_t> fb(64, 0u); c.fb = fb.data();
     std::vector<float> depth(64, std::numeric_limits<float>::infinity());
     c.depth = &depth;
+    auto spriteDepth = depth;
+    c.spriteDepth = &spriteDepth;
     R_SetupPlaneTables(c);
     Flat f; f.width = f.height = 64; f.rgba.assign(64 * 64, 0x112233FFu);
     // Row 6 is 2 px under the horizon: dist = planeheight * yslope[6] = 4 * (4/2) = 8.
     R_DrawSpan(c, 6, 0, 7, &f, 4.0f, 255, false);
     CHECK(fb[6 * 8 + 3] != 0u);                                  // painted
-    CHECK(depth[6 * 8 + 3] == doctest::Approx(8.5f));            // 8 + the 0.5 tolerance
+    CHECK(depth[6 * 8 + 3] == doctest::Approx(8.f));
+    CHECK(spriteDepth[6 * 8 + 3] == doctest::Approx(8.5f));
     CHECK(std::isinf(depth[0]));                                 // rows it did not paint stay far
 }
 
@@ -265,4 +268,21 @@ TEST_CASE("Floor texels remain fixed when occlusion splits a rotating span") {
             R_DrawSpan(c, 127, x, x+15, &flat, 41, 255, false);
         REQUIRE(whole == split);
     }
+}
+
+TEST_CASE("A floor closer than a wall by a quarter unit wins the world depth test") {
+    PlaneCtx c{};
+    c.w = c.h = 8;
+    c.focal = 4;
+    c.cos = 1;
+    R_SetupPlaneTables(c);
+    Flat floor{};
+    floor.rgba.assign(4096, 0x0000ffff);
+    std::vector<uint32_t> pixels(64, 0xff0000ff);
+    std::vector<float> depth(64, 8.25f);
+    c.fb = pixels.data();
+    c.depth = &depth;
+    R_DrawSpan(c, 6, 0, 7, &floor, 4, 255, false);
+    CHECK(pixels[48] == 0x0000ffff);
+    CHECK(depth[48] == doctest::Approx(8.f));
 }

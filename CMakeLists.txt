@@ -86,6 +86,8 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/assets/freedoom1.wad)
              COMMAND $<TARGET_FILE:doomcpp> --campaigntest ${CMAKE_CURRENT_SOURCE_DIR}/assets/freedoom1.wad)
     add_test(NAME sound_smoke
              COMMAND $<TARGET_FILE:doomcpp> --soundtest ${CMAKE_CURRENT_SOURCE_DIR}/assets/freedoom1.wad)
+    add_test(NAME motion_audit
+             COMMAND $<TARGET_FILE:doomcpp> --motionaudit ${CMAKE_CURRENT_SOURCE_DIR}/assets/freedoom1.wad)
     # P8a render coverage: every map, camera poses taken from the map's own things,
     # counting pixels no wall and no visplane covered. --poses 40 --angles 6 samples
     # ~9.6k frames in a few seconds. Tolerance 2 px/frame: two adjacent segs at slightly

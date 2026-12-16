@@ -145,6 +145,13 @@ a masked opening moves and a sprite crosses an occlusion boundary. They also
 exercise single-room maps without partition nodes. Use the map coverage audit
 below to check for unpainted pixels on actual levels.
 
+With Freedoom Phase 1 installed, `ctest --test-dir build -C Release -R motion_audit`
+runs 150 simulation steps per map across 36 maps. Each step renders the player
+view with moving objects, animated surfaces and transparent textures enabled.
+The check fails on any untouched pixel or incomplete route. It prints the map
+and zero-based step of the worst frame on each failing route. The separate
+`--renderaudit` command forces transparent texels opaque to isolate geometry gaps.
+
 ## Diagnostics
 
 ```bash
@@ -172,7 +179,10 @@ below to check for unpainted pixels on actual levels.
 ./build/Release/doomcpp.exe --gapscan assets/freedoom1.wad [angleDeg] [x y]
 ./build/Release/doomcpp.exe --gapscan-map assets/freedoom1.wad E3M7 240 -1280 -64 out.bmp
 
-# Audits (also CTest gates: render_audit / clip_audit / asset_audit)
+# Live coverage with real transparency and no seam repair (CTest motion_audit)
+./build/Release/doomcpp.exe --motionaudit assets/freedoom1.wad
+
+# Static geometry, collision and asset checks
 ./build/Release/doomcpp.exe --renderaudit assets/freedoom1.wad --poses 40 --angles 6
 ./build/Release/doomcpp.exe --clipaudit assets/freedoom1.wad --seeds 25 --steps 150
 ./build/Release/doomcpp.exe --assetaudit assets/freedoom1.wad

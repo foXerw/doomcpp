@@ -89,6 +89,59 @@ static bool insideSector(const MapData& m, int sec, int x, int y) {
     return (crossings & 1) != 0;
 }
 
+// Exercise live geometry and real transparency without coverage repair.
+static int motionAudit(const char* path) {
+    WadFile wad(path);
+    TextureLookup textures(wad);
+    SpriteCache sprites(wad);
+    constexpr int width = 320, height = 168, steps = 150;
+    std::vector<uint32_t> pixels(width * height);
+    R_SetSeamFillForDiagnostics(false);
+    R_SetForceOpaqueForDiagnostics(false);
+    int frames = 0, failures = 0, incomplete = 0;
+    for (int episode = 1; episode <= 4; ++episode) {
+        for (int level = 1; level <= 9; ++level) {
+            const std::string name = "E" + std::to_string(episode) + "M" + std::to_string(level);
+            MapData map = loadMap(wad, name);
+            World w;
+            w.map = &map;
+            w.bm = &map.blockmap;
+            w.mapName = name;
+            P_SetupLevel(w, map);
+            int worst = 0, worstTick = 0, tick = 0;
+            for (; tick < steps && !w.player.dead && !w.levelExitRequested; ++tick) {
+                if (tick % 35 == 0) P_UseLines(w, w.player);
+                P_PlayerThink(w, false, -1);
+                const auto forward = tick < 50 ? 25 * 2048 : 0;
+                const auto strafe = tick >= 50 && tick < 90 ? 24 * 2048 : 0;
+                const auto turn = tick >= 30 && tick < 120 ? degreesToBam(4) : 0;
+                P_MovePlayerWorld(w, w.player, forward, strafe, turn);
+                if (!w.player.dead) P_TouchSpecialThings(w, *w.player.mo);
+                P_RunThinkers(w);
+                if (!w.player.dead) P_CheckSecrets(w, *w.player.mo);
+                P_BuildThingsBySubsec(w);
+                const auto& eye = *w.player.mo;
+                R_RenderView(pixels.data(), width, height, map, textures,
+                             fixedToWorld(eye.x), fixedToWorld(eye.y),
+                             bamToRendererRad(eye.angle), fixedToWorld(w.player.viewz),
+                             w.tic, &sprites, &w.thingsBySubsec, 0);
+                // Every real write has opaque alpha, including pure black.
+                const int holes = static_cast<int>(std::count(pixels.begin(), pixels.end(), 0u));
+                ++frames;
+                if (holes) ++failures;
+                if (holes > worst) { worst = holes; worstTick = tick; }
+            }
+            if (tick != steps) ++incomplete;
+            if (worst || tick != steps)
+                std::cout << name << " frames=" << tick << " worst=" << worst
+                          << " at step=" << worstTick << '\n';
+        }
+    }
+    std::cout << "motion audit: frames=" << frames << " incomplete routes=" << incomplete
+              << " frames with uncovered pixels=" << failures << '\n';
+    return failures || incomplete ? 1 : 0;
+}
+
 int main(int argc, char** argv) {
     (void)argv;
     SDL_SetMainReady();
@@ -1128,6 +1181,8 @@ int main(int argc, char** argv) {
                 std::cout << "ASSETAUDIT " << (pass ? "PASSED" : "FAILED") << "\n";
                 return pass ? 0 : 1;
             }
+            if (std::string(argv[i]) == "--motionaudit" && i + 1 < argc)
+                return motionAudit(argv[i + 1]);
             if (std::string(argv[i]) == "--renderaudit" && i + 1 < argc) {
                 // P8a all-map render coverage audit. --gapscan proves ONE pose of ONE map;
                 // this walks every map of the IWAD, picks interior camera poses and counts

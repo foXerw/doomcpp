@@ -92,13 +92,14 @@ std::vector<TextureDef> parseTextureDefs(const byte* d, size_t n) {
     if (n < 4) I_Error("parseTextureDefs: too small");
     int num = rd_i32(d);
     if (num < 0) I_Error("parseTextureDefs: negative numtextures");
+    if (static_cast<size_t>(num) > (n - 4) / 4) I_Error("parseTextureDefs: truncated offsets");
     std::vector<TextureDef> out;
     out.reserve(num);
     for (int i = 0; i < num; ++i) {
-        if (d + 4 + (i + 1) * 4 > d + n) I_Error("parseTextureDefs: truncated offsets");
-        int ofs = rd_i32(d + 4 + i * 4);
+        int ofs = rd_i32(d + 4 + size_t(i) * 4);
+        if (ofs < 0 || size_t(ofs) > n || n - size_t(ofs) < 22)
+            I_Error("parseTextureDefs: truncated maptexture");
         const byte* p = d + ofs;
-        if (p + 22 > d + n) I_Error("parseTextureDefs: truncated maptexture");
         // maptexture_t: name(8)@0, masked(4)@8[ignore], width(2)@12, height(2)@14,
         // columndirectory(4)@16[ignore], patchcount(2)@20, mappatches@22.
         TextureDef def;
@@ -107,15 +108,18 @@ std::vector<TextureDef> parseTextureDefs(const byte* d, size_t n) {
         def.width  = rd_i16(p + 12);
         def.height = rd_i16(p + 14);
         int patchcount = rd_i16(p + 20);
+        // Each placement also stores two unused 16-bit fields (stepdir and colormap).
+        constexpr size_t stride = 10;
+        if (patchcount < 0 || size_t(patchcount) > (n - size_t(ofs) - 22) / stride)
+            I_Error("parseTextureDefs: truncated mappatch");
         const byte* pp = p + 22;
         for (int j = 0; j < patchcount; ++j) {
-            if (pp + 6 > d + n) I_Error("parseTextureDefs: truncated mappatch");
             Mappatch mp;
             mp.originx = rd_i16(pp);
             mp.originy = rd_i16(pp + 2);
             mp.patch   = rd_i16(pp + 4);
             def.patches.push_back(mp);
-            pp += 6;
+            pp += stride;
         }
         out.push_back(std::move(def));
     }

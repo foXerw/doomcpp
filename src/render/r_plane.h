@@ -25,7 +25,9 @@ struct PlaneCtx { int w=0,h=0; float focal=0,eyeZ=0,px=0,py=0,sin=0,cos=0; uint3
                   // texture columns. sky==nullptr -> the old flat kSkyColor fill.
                   const Patch* sky = nullptr;
                   float viewAng = 0.0f;
-                  int skyScroll = 0; };
+                  int skyScroll = 0;
+                  // Optional copy of wall depths for sprite contact tolerance only.
+                  std::vector<float>* spriteDepth = nullptr; };
 
 float R_DistanceShade(float depth);
 int  R_FindPlane(std::vector<Visplane>& vps, float height, const Flat* flat, int light, bool sky, int w);
