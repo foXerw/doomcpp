@@ -157,10 +157,30 @@ void R_DrawSpan(PlaneCtx& c, int y, int x1, int x2, const Flat* flat,
     }
 }
 void R_DrawPlanes(PlaneCtx& c, std::vector<Visplane>& vps) {
-    for (Visplane& pl : vps) {
+    // Track one open run per row. Only rows entering or leaving the column
+    // interval need work. A final empty column flushes the right edge.
+    std::vector<int> start(c.h);
+    for (const Visplane& pl : vps) {
         if (pl.minx > pl.maxx) continue;
-        float planeheight = std::fabs(pl.height - c.eyeZ);
-        for (auto [y, x1, x2] : R_PlaneSpans(pl))
-            R_DrawSpan(c, y, x1, x2, pl.flat, planeheight, pl.lightlevel, pl.sky);
+        const float height = std::fabs(pl.height - c.eyeZ);
+        int oldTop = 0, oldEnd = 0;
+        for (int x = pl.minx; x <= pl.maxx + 1; ++x) {
+            int top = 0, end = 0;
+            if (x <= pl.maxx && pl.top[x] <= pl.bottom[x]) {
+                top = std::clamp(pl.top[x], 0, c.h);
+                end = std::clamp(pl.bottom[x], -1, c.h - 1) + 1;
+            }
+            if (top == oldTop && end == oldEnd) continue;
+            auto close = [&](int first, int last) {
+                for (int y = first; y < last; ++y)
+                    R_DrawSpan(c, y, start[y], x - 1, pl.flat, height, pl.lightlevel, pl.sky);
+            };
+            close(oldTop, std::min(oldEnd, top));
+            close(std::max(oldTop, end), oldEnd);
+            for (int y = top; y < std::min(end, oldTop); ++y) start[y] = x;
+            for (int y = std::max(top, oldEnd); y < end; ++y) start[y] = x;
+            oldTop = top;
+            oldEnd = end;
+        }
     }
 }

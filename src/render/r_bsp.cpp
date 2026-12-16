@@ -59,16 +59,17 @@ void drawCol(Cam& c, int x, float scale, const Texture& T, float U, int rowoffse
     int yA = std::max(static_cast<int>(std::ceil(syTop)),  c.ceilingClip[x] + 1);
     int yB = std::min(static_cast<int>(std::floor(syBot)), c.floorClip[x] - 1);
     float shade = std::clamp((light / 255.0f) * R_DistanceShade(colDepth), 0.0f, 1.0f);
+    const auto mode = (solid || upper || lower) ? raster::VerticalMode::Repeat
+                                               : raster::VerticalMode::Single;
+    int ui = static_cast<int>(std::floor(U)) % T.width;
+    if (ui < 0) ui += T.width;
     for (int y = yA; y <= yB; ++y) {
         float z = c.eyeZ + (c.h / 2.0f - y) / (c.focal * scale);     // invert projection -> world z
         // 1 map unit = 1 texel. V grows DOWNWARD from the texture's anchor height (anchorZ is the
         // world z where texture V=0; vanilla r_segs.c texturemid selected by ML_DONTPEGTOP/BOTTOM).
         float V = (anchorZ - z) + rowoffset;
-        const auto mode = (solid || upper || lower) ? raster::VerticalMode::Repeat
-                                                    : raster::VerticalMode::Single;
         int vi = raster::textureRow(V, T.height, mode);
         if (vi < 0) continue;
-        int ui = static_cast<int>(std::floor(U));   ui %= T.width;  if (ui < 0) ui += T.width;
         uint32_t texel = T.rgba[static_cast<size_t>(vi) * T.width + ui];
         if (!(texel & 0xFFu)) {                                      // transparent (masked) texel
             if (g_forceOpaque) raster::writeOpaque(c.fb, &c.worldDepthPx,
@@ -145,10 +146,6 @@ void renderSeg(Cam& c, const MapData& m, const seg_t& sg) {
     int  fH_b = fH, cH_b = cH;                       // back sector (defaults if invalid)
     if (twoSided) { fH_b = m.sectors[sg.backsector].floorheight; cH_b = m.sectors[sg.backsector].ceilingheight; }
 
-    const Texture* midT = c.tex->wall(sd.midtexture);
-    const Texture* topT = twoSided ? c.tex->wall(sd.toptexture) : nullptr;
-    const Texture* botT = twoSided ? c.tex->wall(sd.bottomtexture) : nullptr;
-
     // --- Visplane marking (P3b): reserve ceiling/floor plane ranges over [x0,x1] ---
     const char* ceilPicF = sec.ceilingpic;
     const char* floorPicF = sec.floorpic;
@@ -185,6 +182,17 @@ void renderSeg(Cam& c, const MapData& m, const seg_t& sg) {
         floorPlane = R_FindPlane(c.vps, static_cast<float>(fH_f), ff, light, skyFloorF, c.w);
         floorPlane = R_CheckPlane(c.vps, floorPlane, x0, x1);
     }
+
+    // Reserve planes first: their order breaks depth ties even when this
+    // segment is hidden. Only skip the wall work, and preserve probe output.
+    if (g_probeCol < x0 || g_probeCol > x1) {
+        int x = x0;
+        while (x <= x1 && c.ceilingClip[x] >= c.floorClip[x] - 1) ++x;
+        if (x > x1) return;
+    }
+    const Texture* midT = c.tex->wall(sd.midtexture);
+    const Texture* topT = twoSided ? c.tex->wall(sd.toptexture) : nullptr;
+    const Texture* botT = twoSided ? c.tex->wall(sd.bottomtexture) : nullptr;
 
     for (int x = x0; x <= x1; ++x) {
         const bool probe = x == g_probeCol;      // --colprobe: trace one screen column

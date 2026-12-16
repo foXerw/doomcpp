@@ -286,3 +286,43 @@ TEST_CASE("A floor closer than a wall by a quarter unit wins the world depth tes
     CHECK(pixels[48] == 0x0000ffff);
     CHECK(depth[48] == doctest::Approx(8.f));
 }
+
+TEST_CASE("Streaming plane spans match the row scan for every pair of column intervals") {
+    PlaneCtx c{};
+    c.w = 6;
+    c.h = 5;
+    c.focal = 3;
+    c.eyeZ = 4;
+    c.cos = 1;
+    R_SetupPlaneTables(c);
+    Flat flat{};
+    for (uint32_t i = 0; i < 4096; ++i) flat.rgba.push_back((i << 16) | 255u);
+    std::vector<Visplane> planes(1);
+    auto& pl = planes.front();
+    pl.flat = &flat;
+    pl.lightlevel = 255;
+    pl.minx = 1;
+    pl.maxx = 5;
+    pl.top.assign(c.w, kOpenTop);
+    pl.bottom.assign(c.w, kOpenBot);
+    std::vector<std::pair<int,int>> bands{{kOpenTop,kOpenBot}};
+    for (int top = 0; top < c.h; ++top)
+        for (int bot = top; bot < c.h; ++bot) bands.emplace_back(top, bot);
+    for (auto a : bands) for (auto b : bands) {
+        // A repeated column, a transition, a gap and a run reaching the right edge.
+        for (int x : {1,2,5}) std::tie(pl.top[x], pl.bottom[x]) = a;
+        std::tie(pl.top[3], pl.bottom[3]) = b;
+        std::vector<uint32_t> actual(c.w*c.h), expected(actual);
+        std::vector<float> depth(actual.size(), std::numeric_limits<float>::infinity());
+        auto refDepth = depth;
+        c.fb = expected.data();
+        c.depth = &refDepth;
+        for (auto [y,x1,x2] : R_PlaneSpans(pl))
+            R_DrawSpan(c, y, x1, x2, pl.flat, c.eyeZ, pl.lightlevel, false);
+        c.fb = actual.data();
+        c.depth = &depth;
+        R_DrawPlanes(c, planes);
+        REQUIRE(actual == expected);
+        REQUIRE(depth == refDepth);
+    }
+}
