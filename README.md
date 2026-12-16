@@ -1,246 +1,181 @@
 # doomcpp
 
-A faithful, from-scratch reimplementation of the classic DOOM (1993) engine in
-modern C++17, using SDL2 for windowing/input/audio and software rendering
-matching the original renderer's algorithms.
+**English** · [简体中文](README.zh-CN.md)
 
-**Status:** P9 — the campaign is complete *and audited*, and the later levels have been
-swept for the defects that make a recreation feel wrong.
-P8 did not add a new milestone; it went looking for the classes of defect that make a
-recreation feel wrong — unpainted pixels, sprites poking through floors, things you walk
-through, items that never spawn, teleporters that do nothing — and closed them with
-permanent automated checks over all 36 maps.
+doomcpp is a C++17 implementation of the classic DOOM (1993) engine. It uses SDL2 for display, input and audio. The CPU renderer draws textured walls, floors, ceilings and sprites from WAD data.
 
-Highlights of P8:
+The project supports all 36 maps of **Freedoom Phase 1**. The simulation runs at 35 Hz, with camera interpolation between ticks. The [implementation guide](docs/guide/00-目录.md) is available in Chinese.
 
-- **Three new automated audits, each a CTest gate** (`--renderaudit`, `--clipaudit`,
-  `--assetaudit`): render coverage over ~9.6k camera poses, a seeded movement soak that
-  re-tests every position the collision code produced, and asset resolution for every
-  flat, wall texture, thing type and sprite the maps reference.
-- **Visplane bands close over untextured steps** (bounded by the opening, not the front
-  sector's nominal heights) — the cause of black bands across corridors.
-- **Floors and ceilings occlude sprites**, so a monster behind a low platform no longer
-  draws through it; a leftover pixel is seam-filled rather than shown black.
-- **The player's feet follow its support** (`mo->z` was never updated after spawn, which
-  made barrels and monsters passable and hit tests fire at the wrong height).
-- **Crush damage and clamped mover targets** — a rising floor can no longer drive itself
-  through a ceiling with the player still standing in it.
-- **Teleport to the other side of a line** (specials 125/126, 147 lines) with telefrag.
-- **The items the campaign actually places**: yellow and red keycards (without them
-  several levels could not be finished), blue armour, backpack, BFG, cell pack, and the
-  power-ups — invulnerability, partial invisibility, radiation suit, berserk, computer map.
-- **Hazard floors hurt** (toxic goo / slime / lava, slowed by a radiation suit) and
-  **sector light specials animate** (glow, flash, strobe).
-- **The sky is drawn from the SKY1 patch** instead of a flat brown colour.
+## Quick start on Windows
 
-Highlights of the campaign phase (P6b/P7):
+Install Git, Visual Studio 2022 with **Desktop development with C++**, and CMake 3.20 or later. Run the following commands in PowerShell. The first build downloads doctest.
 
-- **P6b enemy AI** (`play/p_enemy`): sight (`P_CheckSight`), wake-up (`A_Look`),
-  chase movement with wall detours (`A_Chase`), monster melee/hitscan/projectile
-  attacks, lost-soul charges, infighting (damage retargets), pain/death sounds,
-  boss death handling (tag-666 floors for E1M8/E4M8, direct level end for E2M8/E3M8).
-  Monsters: possessed, shotgun guy, imp, demon, spectre (`MF_SHADOW` 50% fuzz
-  blend), lost soul, cacodemon, baron, cyberdemon, spider mastermind — plus imp/
-  caco/baron fireballs and cyber rockets.
-- **P7 campaign flow**: every exit line works (normal/secret/boss), `E#M#` sequencing
-  (M9 secret levels return to M4, M8 advances the episode, E4M8 ends the game),
-  inventory carries across levels, intermission screen with kills/items/secrets
-  percentages, death screen + Enter restart, campaign-complete screen.
-- **P7 audio**: all 67 Freedoom sound effects (8-channel SDL mixer, Doom DMX
-  headers) and level/intermission/victory music (Standard MIDI parser + a small
-  sine/octave synth; Freedoom ships MIDI, not MUS).
-- **P7 save/load**: F5/F9 quick save to `doomcpp-quicksave.dat` — player inventory,
-  mobjs (including live projectiles and target pointers), movers, sector heights,
-  secrets.
-- **Renderer fix**: sprite occlusion is now a per-pixel depth buffer instead of a
-  per-column nearest-wall depth. The old array let a low floor riser at 32 units
-  hide every sprite in the room (the P4 window/riser limitation); sprites behind
-  steps, windows and grates now draw correctly.
-- **Player feel**: vanilla-style thrust + friction momentum, wall sliding, view bob,
-  Shift to run, knockback.
+```powershell
+git clone https://github.com/foXerw/doomcpp.git
+cd doomcpp
+New-Item -ItemType Directory -Force assets
+```
 
-Earlier milestones: P6a doors/lifts/floors/ceilings/teleports/switches,
-P5b combat + HUD, P5a thinkers/mobj physics, P4 sprites, P3.5 fixed-point collision,
-P3.5d render-coverage/texture-orientation fixes, P3c BLOCKMAP collision, P3b
-visplanes, P3a textures, P2b BSP, P2a map loading, P1 WAD, P0 foundation. The
-renderer (`r_bsp`/`r_plane`/`r_things`) stays **float** (doomcpp's own from-scratch
-code; a documented permanent deviation — collision/play code is 16.16 fixed-point).
+### Game data
+
+Download [Freedoom Phase 1](https://freedoom.github.io/download.html) and extract **`freedoom1.wad`** to `assets/freedoom1.wad`. The repository does not include game data. Place the file there before configuring CMake so it registers the map and runtime tests. If you add it later, rerun the configure command.
+
+### Build and run
+
+Install SDL2 with [vcpkg](https://github.com/microsoft/vcpkg). If you already use vcpkg, substitute your installation path for `C:/vcpkg` and skip the clone and bootstrap steps.
+
+```powershell
+git clone https://github.com/microsoft/vcpkg.git C:/vcpkg
+C:/vcpkg/bootstrap-vcpkg.bat
+C:/vcpkg/vcpkg.exe install sdl2:x64-windows
+```
+
+Run from the repository root so the executable can find `assets/`.
+
+```powershell
+cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DCMAKE_TOOLCHAIN_FILE=C:/vcpkg/scripts/buildsystems/vcpkg.cmake
+cmake --build build --config Release
+./build/Release/doomcpp.exe
+```
+
+Press **Enter** on the title screen. To start on E1M2 with audio disabled, run
+
+```powershell
+./build/Release/doomcpp.exe --warp E1M2 --nosound
+```
 
 ## Controls
 
 | Key | Action |
 | --- | --- |
-| WASD / arrows | Move / turn |
-| F2 | Toggle horizontal mouse turning and cursor capture |
-| F11 | Toggle borderless desktop fullscreen |
+| W / S or ↑ / ↓ | Move forward / backward |
+| A / D | Strafe left / right |
+| ← / → | Turn left / right |
 | Shift | Run |
-| Space | Use (doors, switches, exits) |
+| F2 | Toggle mouse capture and horizontal turning |
+| F11 | Toggle borderless desktop fullscreen |
+| Space | Use doors, switches and exits |
 | Ctrl | Fire |
-| 1–8 | Select weapon (fist … BFG) |
-| G | Toss a barrel (debug/physics fun) |
-| F5 / F9 | Quick save / quick load |
-| Enter | Start from the title screen; continue past intermission / death / victory |
-| ESC | Quit |
+| 1–8 | Select weapon |
+| G | Toss a barrel for physics testing |
+| F5 / F9 | Quick save / load `doomcpp-quicksave.dat` |
+| Enter | Start, continue or restart after death |
+| Esc | Quit |
 
-`--warp E#M#` starts on any level. `--nosound` disables audio.
-Use `--no-interpolation` for the current simulation pose without camera smoothing.
-The simulation runs at 35 Hz. By default the camera blends the last two poses
-between ticks, adding up to one tick of display latency.
+Resize the window freely. The 320×200 image and HUD stay centered at 8:5 with black bars as needed. Switching away pauses the simulation and releases the mouse. Press F2 again after returning to recapture it.
 
-Resize the window freely. The 320×200 image and HUD stay centered at 8:5
-with black bars as needed. Switching away pauses simulation and releases
-the mouse. Press F2 again after returning to recapture it.
+`--warp E#M#` selects the starting map. If the WAD has a title screen, press Enter as usual. `--nosound` disables audio. `--no-interpolation` displays the current simulation pose directly. Default camera smoothing can add up to one tick of latency (about 29 ms).
 
-## Roadmap
+## Features and milestones
 
-- [x] P0 基础 (scaffold, fixed-point math, RNG, SDL2 window)
-- [x] P1 WAD 加载 (header + lump directory, cached lump access)
-- [x] P2a 地图加载 + 2D 自动地图
-- [x] P2b BSP 3D 墙渲染
-- [x] P3a 贴图墙 (PLAYPAL/PNAMES/patch, TEXTURE1/2 composite)
-- [x] P3b Visplane 地板天花板 (flats, sky, animation, distance shade)
-- [x] P3c BLOCKMAP 碰撞 + 眼高
-- [x] P3d 修复 (horizon seam, sky fill, stair eye-height, debug tooling)
-- [x] P3.5 碰撞定点 + 渲染器复刻 (BAM trig tables, fixed-point p_map/p_maputl)
-- [x] P4 精灵 (SpriteCache, projection, masked draw, rotation/mirror)
-- [x] P5a 思考者/mobj 系统（活对象 + 物理 + 抛桶）
-- [x] P3.5d 渲染覆盖修复 (upper-wall condition, V orientation, plane-band gaps)
-- [x] P5b 战斗 + HUD (weapon state machine, hitscan/projectiles, damage, pickups, STBAR)
-- [x] P6a 关卡机关 (doors/lifts/floors/ceilings/teleports/switches, use/walk triggers, slide)
-- [x] P6b 敌人 AI (sight/look/chase, all DOOM 1 monsters, attacks, infighting, boss deaths, monster doors)
-- [x] P7 流程 + 音频 + 存档 (campaign sequencing, intermission, SFX + MIDI music, quick save/load)
-- [x] P8 correctness sweep (render coverage / clipping / asset audits, sprite occlusion by
-      planes, support height, crushers, other-side teleports, missing items and power-ups,
-      hazard floors, sector lights, sky texture)
-- [x] P9 后面关卡 (single special dispatch table, specials 61/112, reachability +
-      goal-directed solve diagnostics kept informational)
+| Phase | Completed work |
+| --- | --- |
+| P0 | Project setup, fixed-point math, random numbers and SDL2 window |
+| P1 | WAD header, lump directory and cache |
+| P2a | Map loading and 2D automap |
+| P2b | BSP traversal and 3D wall projection |
+| P3a | Wall textures assembled from PLAYPAL, PNAMES, patches and TEXTURE1/2 |
+| P3b | Visplanes, animated surfaces, sky and distance shading |
+| P3c | BLOCKMAP collision and eye height |
+| P3d | Horizon seams, sky coverage, stairs and diagnostics |
+| P3.5 | BAM trigonometry and fixed-point collision |
+| P3.5d | Upper walls, vertical texture orientation and plane gaps |
+| P4 | Sprite caching, projection, masking, rotation and mirroring |
+| P5a | Thinkers, moving objects and physics |
+| P5b | Combat, damage, pickups and status bar |
+| P6a | Doors, lifts, moving floors and ceilings, teleporters, switches and triggers |
+| P6b | Enemy sight, pursuit, attacks, infighting and boss events |
+| P7 | Campaign progression, intermissions, sound, MIDI and save files |
+| P8 | Rendering, collision and asset audits, hazards, lighting and item coverage |
+| P9 | Later maps, unified line actions, specials 61/112 and reachability diagnostics |
 
-## Build (Windows)
+### Implementation notes
 
-Requires a C++17 compiler (MSVC via Visual Studio 2022), CMake >= 3.16, and
-[vcpkg](https://github.com/microsoft/vcpkg) for SDL2.
+- **Rendering.** `r_bsp`, `r_plane` and `r_things` use floating point. Movement and collision use 16.16 fixed point. The renderer composites multi-patch textures, draws the SKY1 sky, tests sprite visibility per pixel and reuses depth and plane buffers across frames.
+- **Movement and maps.** Momentum, friction, sliding, view bob and knockback affect movement. Moving floors update support height. Crushers, line teleports (125/126), damaging floors and animated lights are implemented. A radiation suit slows damage from toxic surfaces.
+- **Enemies.** `src/play/p_enemy.cpp` handles visibility, wake-up, pursuit, detours, attacks, damage retargeting and boss events. The final boss death lowers tag-666 floors on E1M8 and E4M8 and ends E2M8 and E3M8 directly.
+- **Progression.** Normal and secret exits, inventory carryover, keycards, backpacks, armour and power-ups are supported. M9 returns to M4, M8 advances the episode and E4M8 ends the campaign. Intermissions show kills, items and secrets. Quick saves preserve inventory, active objects, targets, movers, sector heights and secrets.
+- **Audio.** An eight-channel SDL mixer handles 67 Freedoom effects with DMX headers. The built-in synthesizer plays MIDI music during levels, intermissions and victory screens.
 
-```bash
-# one-time vcpkg bootstrap
-git clone https://github.com/microsoft/vcpkg.git C:/vcpkg
-C:/vcpkg/bootstrap-vcpkg.bat
-C:/vcpkg/vcpkg install sdl2
+## Tests
 
-# configure + build (MSVC via the VS generator)
-cmake -S . -B build -G "Visual Studio 17 2022" -A x64 \
-      -DCMAKE_TOOLCHAIN_FILE=C:/vcpkg/scripts/buildsystems/vcpkg.cmake
-cmake --build build --config Release
-```
+Unit tests use generated data and run without a WAD. With `assets/freedoom1.wad` present at configure time, CTest also registers runtime, AI, campaign and sound checks plus the map audits.
 
-Run unit tests (ctest also registers the runtime/AI/campaign/sound smoke tests
-when `assets/freedoom1.wad` exists):
-
-```bash
-ctest --test-dir build --build-config Release --output-on-failure
+```powershell
+ctest --test-dir build -C Release --output-on-failure
 ```
 
 ### Renderer regression checks
 
-The unit tests generate their own textures and geometry. They run without a WAD.
-To run only the visual stability checks after building, use
-
-```bash
+```powershell
 ctest --test-dir build -C Release --output-on-failure -R 'Splitting a wall|moving opening|single convex room|Floor texels|Moving sprites|Reused view buffers|Recycled plane columns'
 ```
 
-The tests compare a continuous wall with a split wall over 81 views, compare
-whole and segmented floor spans over 72 rotations, and check pixel colors as
-a masked opening moves and a sprite crosses an occlusion boundary. They also
-exercise single-room maps without partition nodes. Cache tests alternate
-viewport sizes, textures and light levels and verify that recycled column
-buffers start empty. These sizes apply to the renderer test harness. The
-default game window and HUD are unchanged. Use the map coverage audit
-below to check for unpainted pixels on actual levels.
+These checks compare continuous and split walls across 81 views and whole and segmented floor spans across 72 rotations. They also cover moving openings, sprite occlusion, rooms without partition nodes, viewport resizing, lighting changes and cache reuse.
 
-With Freedoom Phase 1 installed, `ctest --test-dir build -C Release -R motion_audit`
-runs 150 simulation steps per map across 36 maps. Each step renders the player
-view with moving objects, animated surfaces and transparent textures enabled.
-The check fails on any untouched pixel or incomplete route. It prints the map
-and zero-based step of the worst frame on each failing route. The separate
-`--renderaudit` command forces transparent texels opaque to isolate geometry gaps.
+With Freedoom installed, run the moving-camera check separately with
+
+```powershell
+ctest --test-dir build -C Release --output-on-failure -R motion_audit
+```
+
+`--motionaudit` runs 150 simulation steps on each of 36 maps with transparency enabled and seam repair disabled. It fails on uncovered pixels or incomplete routes and reports the map and worst step, counted from zero. `--renderaudit` forces transparent texels opaque to isolate geometry gaps. Neither check verifies a full playthrough.
 
 ## Diagnostics
 
-```bash
-# Runtime smoke: init → movement → toss physics → weapon → AI wake → door → render
+Run these examples from the repository root. Each image command writes to the named path. Change the filename to keep earlier captures.
+
+### Runtime, AI, campaign and audio smoke tests
+
+```powershell
 ./build/Release/doomcpp.exe --smoketest assets/freedoom1.wad
-
-# Every monster family on the real E1M1 map: wake, chase, attacks, projectiles
 ./build/Release/doomcpp.exe --aittest assets/freedoom1.wad
-
-# Load+spawn+tick all 36 E1–E4 maps, exit lines, campaign chain, save/load round-trip
 ./build/Release/doomcpp.exe --campaigntest assets/freedoom1.wad
-
-# Decode every DS lump, parse every MIDI track, render music synth RMS, play sounds
 ./build/Release/doomcpp.exe --soundtest assets/freedoom1.wad
+```
 
-# Title screen (exits non-zero when the frame is mostly black)
-./build/Release/doomcpp.exe --dumptitle assets/freedoom1.wad out.bmp
+### Title, map, sprite and intermission captures
 
-# Render one frame to BMP (dbg/bmp2png.py converts BMP to PNG, stdlib only)
-./build/Release/doomcpp.exe --dumpframe-map assets/freedoom1.wad E1M2 out.bmp [angle] [x y]
-./build/Release/doomcpp.exe --dumpmobs assets/freedoom1.wad prefix_ 150   # one frame per monster
-./build/Release/doomcpp.exe --dumpintermission assets/freedoom1.wad out.bmp
+```powershell
+./build/Release/doomcpp.exe --dumptitle assets/freedoom1.wad dumptitle.bmp
+./build/Release/doomcpp.exe --dumpframe-map assets/freedoom1.wad E1M2 dumpframe-map.bmp
+./build/Release/doomcpp.exe --dumpmobs assets/freedoom1.wad prefix_ 150
+./build/Release/doomcpp.exe --dumpintermission assets/freedoom1.wad dumpintermission.bmp
+```
 
-# Renderer coverage (geometry=0 means no true holes; raw= are masked texels)
-./build/Release/doomcpp.exe --gapscan assets/freedoom1.wad [angleDeg] [x y]
-./build/Release/doomcpp.exe --gapscan-map assets/freedoom1.wad E3M7 240 -1280 -64 out.bmp
+### Coverage, collision and asset checks
 
-# Live coverage with real transparency and no seam repair (CTest motion_audit)
+```powershell
+./build/Release/doomcpp.exe --gapscan assets/freedoom1.wad
+./build/Release/doomcpp.exe --gapscan-map assets/freedoom1.wad E3M7 240 -1280 -64 gapscan-map.bmp
 ./build/Release/doomcpp.exe --motionaudit assets/freedoom1.wad
-
-# Static geometry, collision and asset checks
 ./build/Release/doomcpp.exe --renderaudit assets/freedoom1.wad --poses 40 --angles 6
 ./build/Release/doomcpp.exe --clipaudit assets/freedoom1.wad --seeds 25 --steps 150
 ./build/Release/doomcpp.exe --assetaudit assets/freedoom1.wad
-
-# Why is this column not painted? --colprobe traces every seg that reaches it
-./build/Release/doomcpp.exe --colprobe assets/freedoom1.wad E1M6 120 960 -512 187
-./build/Release/doomcpp.exe --dumptex assets/freedoom1.wad AQTRIM05 out.bmp
-./build/Release/doomcpp.exe --dumppatch assets/freedoom1.wad STBAR out.bmp
 ```
 
-## The book
+### Column trace, composite wall texture and source patch
 
-[`docs/guide/`](docs/guide/00-目录.md) holds an 18-chapter implementation guide written
-from this project: how each subsystem actually works, why it is built that way, and what
-each choice gives up. It is written to be read without this repository — pseudocode and
-reasoning first — but every claim was paid for by a real rework here. Start at
-[00-目录.md](docs/guide/00-目录.md); chapter 16 (验证方法论) is the load-bearing one, and
-chapter 18 (开发流程) documents the pipeline those chapters came out of.
+```powershell
+./build/Release/doomcpp.exe --colprobe assets/freedoom1.wad E1M6 120 960 -512 187
+./build/Release/doomcpp.exe --dumptex assets/freedoom1.wad AQTRIM05 dumptex.bmp
+./build/Release/doomcpp.exe --dumppatch assets/freedoom1.wad STBAR dumppatch.bmp
+```
 
-## Assets
+`--dumpframe-map` and `--gapscan` accept an optional angle in degrees, followed by optional X and Y coordinates. `--colprobe` takes a map, angle, X, Y and screen column. Use `--reachtest` and `--solvetest` as exploratory diagnostics.
 
-The engine reads standard WAD files. For development/testing use
-[Freedoom](https://freedoom.github.io/) (free IWAD). Place `freedoom1.wad` in
-`assets/`. WADs are not shipped with this repo.
+## Implementation guide
+
+The [18-chapter Chinese guide](docs/guide/00-目录.md) explains the subsystems through pseudocode, design trade-offs and examples from the project. See [Chapter 16](docs/guide/16-验证方法论.md) for verification methods and [Chapter 18](docs/guide/18-开发流程.md) for the development workflow.
 
 ## Known limitations
 
-- Music is played by a small built-in synth from Freedoom's MIDI lumps, not an
-  OPL/DMX-faithful synthesizer. Melodies and timing are faithful; timbre is not.
-- Title screen exists (TITLEPIC plus a blinking prompt), but there are no menus: no
-  episode or skill choice, no options, no load-game menu. `--warp` skips the title.
-- Status-bar face expressions are static (no pain/grin tiers).
-- Intermission uses the status font on a black screen rather than the WI* graphics.
-- Monster pathing is a simplified direct chase with ±45°/±90° detours (no full
-  vanilla `P_NewChaseDir`); monsters open doors when blocked.
-- Line specials: the door / lift / floor / ceiling / teleport families the campaign uses
-  work, but many vanilla specials are not implemented — silent crushers, stair builders,
-  light-change tags, and the door-coupled sector light types 1/2/4/15/16. Stairs raise
-  each tagged sector by 8 units. Specials 48 and 123 are deliberately **not** treated as
-  teleports: resolving every type-14 landing thing through the BSP showed none behind
-  those lines and none in their tagged sectors, so they are something else, unknown.
-- Animated decorations show their first frame; teleport fog is not implemented.
-- Hazard-floor damage numbers and the light-special periods are doomcpp's own
-  calibration, chosen to read right, not claimed to match vanilla tick for tick.
-- Vertical aiming is auto-aim only (no mouse look), matching vanilla.
-- The renderer remains float (documented; collision/play code is fixed-point).
+- The MIDI synthesizer approximates instrument timbres. It does not emulate OPL/DMX.
+- The title screen has no episode, difficulty, options or load menus. The status face is static. Intermissions use a black background and status font.
+- Enemy pursuit uses direct movement with ±45° and ±90° detours. Blocked monsters can open doors.
+- Some line actions remain incomplete, including silent crushers, stair builders, light tags and door-linked sector lights (1/2/4/15/16). Stairs raise tagged sectors by 8 units each. Actions 48 and 123 are unresolved and are excluded from teleport handling.
+- Animated decorations display their first frame. Teleport fog is absent. Hazard damage and lighting periods use project-specific values.
+- Vertical aiming is automatic. Mouse input controls horizontal turning only.
 
 ## License
 
