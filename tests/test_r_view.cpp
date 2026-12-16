@@ -111,3 +111,29 @@ TEST_CASE("Reused view buffers follow viewport, lighting and texture changes") {
         CHECK(pixels == reference);
     }
 }
+
+TEST_CASE("Coplanar lighting boundaries survive reuse of a distant bright plane") {
+    MapData m;
+    constexpr int u = FRACUNIT;
+    m.vertices = {{-64*u,64*u},{0,64*u},{64*u,64*u},{0,32*u},{32*u,32*u}};
+    m.sectors = {{-8,8,"WHITE","WHITE",64,0,0},{-8,8,"WHITE","WHITE",255,0,0}};
+    m.sides = {{0,0,"","","GRID",1},{0,0,"","","",0},{0,0,"","","",1}};
+    m.lines = {{0,1,0,0,0,{0,-1}},{3,4,0,0,0,{1,2}},{1,2,0,0,0,{0,-1}}};
+    // The left wall reserves the bright plane before the right portal marks the shade.
+    m.segs = {{0,1,0,0,0,1,-1},{3,4,1,0,0,0,1},{1,2,2,0,0,1,-1}};
+    m.subsectors = {{3,0}};
+    const TextureLookup textures(std::vector<Texture>{{"GRID",1,1,{0xffffffffu}}},
+                                 {{"WHITE",64,64,std::vector<uint32_t>(4096,0xffffffffu)}});
+    std::vector<uint32_t> pixels(64*64);
+    for (int order=0; order<2; ++order) {
+        R_RenderView(pixels.data(),64,64,m,textures,0,0,0,0,0);
+        auto red = [&](int x, int y) { return pixels[y*64+x] >> 24; };
+        for (int y : {20,44}) {
+            CHECK(red(16,y) > 200);
+            CHECK(red(48,y) > 0);
+            CHECK(red(48,y) < 100);
+        }
+        for (int y : {26,38}) CHECK(red(48,y) > 200);
+        std::swap(m.segs[0],m.segs[1]);
+    }
+}

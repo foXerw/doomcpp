@@ -253,6 +253,9 @@ void renderSeg(Cam& c, const MapData& m, const seg_t& sg) {
         const float yCeilEdge  = upperPainted ? yCeilF : yOpenTop;
         const float yFloorEdge = lowerPainted ? yFloorF : yOpenBot;
         int cc = c.ceilingClip[x], fc = c.floorClip[x];
+        // Coplanar light/texture boundaries have no wall to advance the clips.
+        // Keep farther planes out of these rows even if they draw first at equal depth.
+        // Sky and missing flats leave the opening available for the backdrop.
         if (markCeil && ceilPlane >= 0) {
             int top = cc + 1;
             // Sky is an infinite-height backdrop: it fills from the top of the open region
@@ -264,13 +267,23 @@ void renderSeg(Cam& c, const MapData& m, const seg_t& sg) {
             int bot = skyCeilF ? static_cast<int>(std::floor(yFloorEdge))
                                : (static_cast<int>(std::ceil(yCeilEdge)) - 1);
             if (bot >= fc) bot = fc - 1;
-            if (top <= bot) { c.vps[ceilPlane].top[x] = top; c.vps[ceilPlane].bottom[x] = bot; }
+            if (top <= bot) {
+                auto& band = c.vps[ceilPlane];
+                band.top[x] = top;
+                band.bottom[x] = bot;
+                if (twoSided && cH_f == cH_b && band.flat) c.ceilingClip[x] = bot;
+            }
         }
         if (markFloor && floorPlane >= 0) {
             int top = static_cast<int>(std::floor(yFloorEdge)) + 1;
             int bot = fc - 1;
             if (top <= cc) top = cc + 1;
-            if (top <= bot) { c.vps[floorPlane].top[x] = top; c.vps[floorPlane].bottom[x] = bot; }
+            if (top <= bot) {
+                auto& band = c.vps[floorPlane];
+                band.top[x] = top;
+                band.bottom[x] = bot;
+                if (twoSided && fH_f == fH_b && band.flat) c.floorClip[x] = top;
+            }
         }
 
         if (probe)

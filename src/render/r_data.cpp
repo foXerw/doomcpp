@@ -185,7 +185,10 @@ std::string resolveFlatFrame(const std::string& name, uint32_t tick) {
     return name;
 }
 
-TextureLookup::TextureLookup(std::vector<Texture> walls) : walls_(std::move(walls)) {
+TextureLookup::TextureLookup(std::vector<Texture> walls, std::vector<Flat> flats)
+    : walls_(std::move(walls)), flats_(std::move(flats)) {
+    for (int i = 0; i < static_cast<int>(flats_.size()); ++i)
+        flatIndex_[upper(flats_[i].name)] = i;
     for (int i = 0; i < static_cast<int>(walls_.size()); ++i)
         wallIndex_[upper(walls_[i].name)] = i;
 }
